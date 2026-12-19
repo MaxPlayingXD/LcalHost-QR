@@ -63,7 +63,7 @@ class MainActivity : Activity() {
         portInput = EditText(this).apply {
             setText("8080")
             inputType = 2
-            singleLine = true
+            isSingleLine = true
         }
         content.addView(portInput)
         content.addView(button("INICIAR SERVIDOR") { startServer() })
@@ -91,7 +91,7 @@ class MainActivity : Activity() {
         content.addView(label("QR: dirección personalizada (opcional)"))
         customUrl = EditText(this).apply {
             hint = "https://ejemplo.com o http://192.168.1.20"
-            singleLine = true
+            isSingleLine = true
             inputType =  UriTextInput
         }
         content.addView(customUrl)
