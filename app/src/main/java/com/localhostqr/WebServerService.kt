@@ -1,0 +1,189 @@
+package com.localhostqr
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import androidx.documentfile.provider.DocumentFile
+import java.io.BufferedInputStream
+import java.io.OutputStream
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.URLDecoder
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+
+class WebServerService : Service() {
+    companion object {
+        const val ACTION_START = "com.localhostqr.START"
+        const val ACTION_STOP = "com.localhostqr.STOP"
+        const val EXTRA_TREE_URI = "tree_uri"
+        const val EXTRA_PORT = "port"
+        private const val CHANNEL = "localhost_qr_server"
+    }
+
+    private val active = AtomicBoolean(false)
+    private val clients = Executors.newCachedThreadPool()
+    @Volatile private var server: ServerSocket? = null
+    @Volatile private var rootUri: Uri? = null
+    @Volatile private var port: Int = 8080
+
+    override fun onCreate() {
+        super.onCreate()
+        if (Build.VERSION.SDK_INT >= 26) {
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(NotificationChannel(CHANNEL, "LocalHost QR", NotificationManager.IMPORTANCE_LOW))
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> stopServer()
+            ACTION_START -> {
+                rootUri = intent.getStringExtra(EXTRA_TREE_URI)?.let(Uri::parse)
+                port = intent.getIntExtra(EXTRA_PORT, 8080)
+                startForeground(77, notification("Servidor local activo en el puerto $port"))
+                startServer()
+            }
+        }
+        return START_STICKY
+    }
+
+    private fun notification(message: String): Notification =
+        NotificationCompat.Builder(this, CHANNEL)
+            .setContentTitle("LocalHost QR")
+            .setContentText(message)
+            .setSmallIcon(android.R.drawable.stat_sys_upload)
+            .setOngoing(true)
+            .build()
+
+    @Synchronized private fun startServer() {
+        if (active.get()) stopSocketOnly()
+        val tree = rootUri ?: return
+        active.set(true)
+        Thread {
+            try {
+                val socket = ServerSocket(port, 50, java.net.InetAddress.getByName("0.0.0.0"))
+                server = socket
+                while (active.get()) {
+                    val client = socket.accept()
+                    clients.execute { handle(client, tree) }
+                }
+            } catch (_: Exception) {
+                active.set(false)
+                stopSelf()
+            }
+        }.start()
+    }
+
+    private fun handle(socket: Socket, treeUri: Uri) {
+        socket.use { client ->
+            try {
+                client.soTimeout = 10000
+                val input = BufferedInputStream(client.getInputStream())
+                val request = readLine(input) ?: return
+                val parts = request.split(" ")
+                if (parts.size < 2) return
+                val method = parts[0]
+                if (method != "GET" && method != "HEAD") {
+                    respond(client.getOutputStream(), 405, "Method Not Allowed", "Only GET and HEAD are supported".toByteArray(), "text/plain")
+                    return
+                }
+                var path = URLDecoder.decode(parts[1].substringBefore("?"), "UTF-8").removePrefix("/")
+                if (path.split("/").any { it == ".." }) {
+                    respond(client.getOutputStream(), 403, "Forbidden", byteArrayOf(), "text/plain"); return
+                }
+                while (true) {
+                    val line = readLine(input) ?: break
+                    if (line.isEmpty()) break
+                }
+                val root = DocumentFile.fromTreeUri(this, treeUri)
+                var file = root
+                if (path.isNotEmpty()) {
+                    for (segment in path.split("/").filter { it.isNotEmpty() }) {
+                        file = file.findFile(segment) ?: run {
+                            respond(client.getOutputStream(), 404, "Not Found", "File not found".toByteArray(), "text/plain")
+                            return
+                        }
+                    }
+                }
+                if (file.isDirectory) file = file.findFile("index.html") ?: file.findFile("index.htm") ?: run {
+                    respond(client.getOutputStream(), 403, "Forbidden", "No index.html in this folder".toByteArray(), "text/plain")
+                    return
+                }
+                if (!file.isFile) {
+                    respond(client.getOutputStream(), 404, "Not Found", byteArrayOf(), "text/plain"); return
+                }
+                val mime = contentResolver.getType(file.uri) ?: mimeFor(file.name ?: "")
+                val bytes = contentResolver.openInputStream(file.uri)?.use { it.readBytes() } ?: byteArrayOf()
+                val out = client.getOutputStream()
+                val header = "HTTP/1.1 200 OK\r\nContent-Type: $mime; charset=utf-8\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n"
+                out.write(header.toByteArray(Charsets.US_ASCII))
+                if (method != "HEAD") out.write(bytes)
+                out.flush()
+            } catch (_: Exception) {
+                try { respond(client.getOutputStream(), 500, "Internal Server Error", byteArrayOf(), "text/plain") } catch (_: Exception) {}
+            }
+        }
+    }
+
+    private fun readLine(input: BufferedInputStream): String? {
+        val out = StringBuilder()
+        while (true) {
+            val b = input.read()
+            if (b == -1) return if (out.isEmpty()) null else out.toString()
+            if (b == 10) break
+            if (b != 13 && out.length < 8192) out.append(b.toChar())
+        }
+        return out.toString()
+    }
+
+    private fun mimeFor(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
+        "html", "htm" -> "text/html"
+        "css" -> "text/css"
+        "js", "mjs" -> "application/javascript"
+        "json" -> "application/json"
+        "svg" -> "image/svg+xml"
+        "png" -> "image/png"
+        "jpg", "jpeg" -> "image/jpeg"
+        "webp" -> "image/webp"
+        "gif" -> "image/gif"
+        "ico" -> "image/x-icon"
+        "txt" -> "text/plain"
+        "woff" -> "font/woff"
+        "woff2" -> "font/woff2"
+        "mp4" -> "video/mp4"
+        "pdf" -> "application/pdf"
+        else -> "application/octet-stream"
+    }
+
+    private fun respond(out: OutputStream, code: Int, reason: String, body: ByteArray, mime: String) {
+        val header = "HTTP/1.1 $code $reason\r\nContent-Type: $mime\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n"
+        out.write(header.toByteArray(Charsets.US_ASCII)); out.write(body); out.flush()
+    }
+
+    @Synchronized private fun stopSocketOnly() {
+        active.set(false)
+        try { server?.close() } catch (_: Exception) {}
+        server = null
+    }
+
+    private fun stopServer() {
+        stopSocketOnly()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    override fun onDestroy() {
+        stopSocketOnly()
+        clients.shutdownNow()
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+}
