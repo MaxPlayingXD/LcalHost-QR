@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111827">
+<title>Chat local | LocalHost QR</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,system-ui,Arial,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:#0b1220;color:#e5e7eb;display:grid;place-items:center;padding:16px}
+.app{width:min(100%,520px);height:min(850px,94vh);min-height:500px;background:#111c2e;border:1px solid #26364f;border-radius:22px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 80px #0006}
+header{padding:18px 20px;background:#17243a;border-bottom:1px solid #293b56}
+h1{font-size:20px;margin:0 0 5px}.sub{font-size:12px;color:#9caec6}
+#state{float:right;font-size:12px;color:#fbbf24}
+#login{padding:14px;display:flex;gap:8px;border-bottom:1px solid #293b56}
+input,button{font:inherit;border:0;border-radius:12px;padding:12px}
+input{background:#26364f;color:#fff;min-width:0;outline:1px solid #3a4c68}
+button{background:#3b82f6;color:#fff;font-weight:650;cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}
+#login input{flex:1;width:50%}
+#feed{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+.bubble{max-width:85%;align-self:flex-start;background:#26364f;border-radius:16px 16px 16px 4px;padding:10px 13px;overflow-wrap:anywhere}
+.bubble.mine{align-self:flex-end;background:#1d4ed8;border-radius:16px 16px 4px 16px}
+.meta{font-size:11px;color:#b8c7dc;margin-bottom:5px}.body{white-space:pre-wrap;line-height:1.4}
+.notice{text-align:center;color:#91a3bc;font-size:12px;padding:5px}
+#composer{display:flex;gap:8px;padding:13px;background:#17243a;border-top:1px solid #293b56}
+#message{flex:1}
+footer{padding:0 15px 12px;background:#17243a;color:#8294ad;font-size:11px}
+@media(max-width:420px){body{padding:0}.app{height:100dvh;min-height:0;border-radius:0;border:0}}
+</style>
+</head>
+<body>
+<main class="app">
+<header><span id="state">● Sin conectar</span><h1>Chat local</h1><div class="sub">Mensajes directos entre dispositivos de la misma red</div></header>
+<section id="login"><input id="name" maxlength="24" placeholder="Tu nombre" autocomplete="nickname"><button id="join">Entrar</button></section>
+<section id="feed" aria-live="polite"><div class="notice">Conéctate para comenzar a chatear.</div></section>
+<form id="composer"><input id="message" maxlength="2000" placeholder="Escribe un mensaje…" autocomplete="off" disabled><button id="send" disabled>Enviar</button></form>
+<footer id="count">El servidor no guarda el historial: los mensajes se retransmiten mientras estás conectado.</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let ws=null,user='';
+const state=$('state'),feed=$('feed'),message=$('message'),send=$('send');
+function status(text,color='#fbbf24'){state.textContent='● '+text;state.style.color=color}
+function addNotice(text){const el=document.createElement('div');el.className='notice';el.textContent=text;feed.append(el);feed.scrollTop=feed.scrollHeight}
+function addMessage(data){
+ const el=document.createElement('article');el.className='bubble'+(data.user===user?' mine':'');
+ const meta=document.createElement('div');meta.className='meta';meta.textContent=(data.user||'Invitado')+' · '+new Date(data.time||Date.now()).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+ const body=document.createElement('div');body.className='body';body.textContent=String(data.text||'');
+ el.append(meta,body);feed.append(el);feed.scrollTop=feed.scrollHeight;
+}
+function connect(){
+ user=$('name').value.trim();if(!user){$('name').focus();return}
+ const scheme=location.protocol==='https:'?'wss:':'ws:';
+ ws=new WebSocket(scheme+'//'+location.host+'/ws');
+ status('Conectando…');
+ ws.onopen=()=>{status('Conectado','#34d399');$('login').hidden=true;message.disabled=false;send.disabled=false;message.focus();addNotice('Te has conectado al chat.')};
+ ws.onmessage=e=>{
+  try{const d=JSON.parse(e.data);
+   if(d.type==='presence'){$('count').textContent=d.count+' dispositivo(s) conectado(s). Los mensajes no se almacenan.';return}
+   if(d.type==='message')addMessage(d);
+  }catch(_){addNotice('Se recibió un mensaje no válido.')}
+ };
+ ws.onerror=()=>status('Error de conexión');
+ ws.onclose=()=>{status('Desconectado');message.disabled=true;send.disabled=true;addNotice('Conexión cerrada. Recarga la página para volver a entrar.')};
+}
+$('join').addEventListener('click',connect);
+$('name').addEventListener('keydown',e=>{if(e.key==='Enter')connect()});
+$('composer').addEventListener('submit',e=>{
+ e.preventDefault();const text=message.value.trim();if(!text||!ws||ws.readyState!==WebSocket.OPEN)return;
+ ws.send(JSON.stringify({type:'message',user,text,time:Date.now()}));message.value='';message.focus();
+});
+</script>
+</body>
+</html>
