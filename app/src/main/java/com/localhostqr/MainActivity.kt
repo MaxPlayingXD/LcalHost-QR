@@ -4,7 +4,8 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.view.Gravity
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.View
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -25,16 +26,22 @@ class MainActivity : Activity() {
     private lateinit var qrImage: ImageView
     private lateinit var customUrl: EditText
     private lateinit var portInput: EditText
+    private lateinit var hostnameInput: EditText
+    private lateinit var hostnameEnabled: CheckBox
     private var folderUri: Uri? = null
     private var running = false
     private var localUrl = ""
+    private var preferredIp = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.rgb(15, 23, 42)
         window.navigationBarColor = android.graphics.Color.rgb(15, 23, 42)
         buildUi()
-        folderUri = getPreferences(0).getString("folder", null)?.let(Uri::parse)
+        val prefs = getPreferences(0)
+        folderUri = prefs.getString("folder", null)?.let(Uri::parse)
+        hostnameInput.setText(prefs.getString("hostname", "localhostqr"))
+        hostnameEnabled.isChecked = prefs.getBoolean("hostname_enabled", true)
         updateFolderLabel()
         detectAddresses()
     }
@@ -66,7 +73,25 @@ class MainActivity : Activity() {
             isSingleLine = true
         }
         content.addView(portInput)
+
+        content.addView(label("Nombre local permanente (mDNS)"))
+        hostnameEnabled = CheckBox(this).apply {
+            text = "Usar dirección .local en lugar de la IP"
+            isChecked = true
+        }
+        content.addView(hostnameEnabled)
+        hostnameInput = EditText(this).apply {
+            setText("localhostqr")
+            hint = "Ejemplo: localhostqr"
+            isSingleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+        }
+        content.addView(hostnameInput)
+        content.addView(label("La dirección será http://nombre.local:puerto/. Usa letras, números y guiones."))
         content.addView(button("INICIAR SERVIDOR") { startServer() })
+        content.addView(button("APLICAR CAMBIOS DEL NOMBRE") {
+            if (running) startServer() else toast("Inicia primero el servidor")
+        })
         content.addView(button("DETENER SERVIDOR") { stopServer() })
         statusText = label("Servidor detenido")
         content.addView(statusText)
@@ -92,7 +117,7 @@ class MainActivity : Activity() {
         customUrl = EditText(this).apply {
             hint = "https://ejemplo.com o http://192.168.1.20"
             isSingleLine = true
-            inputType =  UriTextInput
+            inputType = UriTextInput
         }
         content.addView(customUrl)
         content.addView(button("Generar QR de la dirección escrita") {
@@ -110,7 +135,20 @@ class MainActivity : Activity() {
             setPadding(20, 20, 20, 20)
         }
         content.addView(qrImage, LinearLayout.LayoutParams(-1, 620))
-        content.addView(label("Nota: los demás dispositivos deben estar conectados a la misma Wi-Fi/hotspot y la red debe permitir conexiones entre dispositivos."))
+        content.addView(label("Los dispositivos deben estar en la misma Wi-Fi/hotspot. El nombre .local requiere que la red y el dispositivo cliente admitan mDNS."))
+
+        hostnameEnabled.setOnCheckedChangeListener { _, checked ->
+            getPreferences(0).edit().putBoolean("hostname_enabled", checked).apply()
+            refreshLocalUrl()
+        }
+        hostnameInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                getPreferences(0).edit().putString("hostname", s?.toString() ?: "").apply()
+                refreshLocalUrl()
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
 
         scroll.addView(content)
         root.addView(scroll)
@@ -161,14 +199,19 @@ class MainActivity : Activity() {
         if (uri == null) { toast("Selecciona primero la carpeta de tu web"); return }
         val port = portInput.text.toString().toIntOrNull()
         if (port == null || port !in 1024..65535) { toast("Usa un puerto entre 1024 y 65535"); return }
+        val host = cleanHostname(hostnameInput.text.toString())
+        if (hostnameEnabled.isChecked && host.isBlank()) {
+            toast("Escribe un nombre local válido"); return
+        }
         val intent = Intent(this, WebServerService::class.java).apply {
             action = WebServerService.ACTION_START
             putExtra(WebServerService.EXTRA_TREE_URI, uri.toString())
             putExtra(WebServerService.EXTRA_PORT, port)
+            putExtra(WebServerService.EXTRA_HOSTNAME, if (hostnameEnabled.isChecked) host else "")
         }
         ContextCompat.startForegroundService(this, intent)
         running = true
-        statusText.text = "Servidor iniciado (si el puerto está disponible)"
+        statusText.text = if (hostnameEnabled.isChecked) "Servidor iniciado. Anunciando $host.local…" else "Servidor iniciado (si el puerto está disponible)"
         detectAddresses(port)
     }
 
@@ -177,6 +220,10 @@ class MainActivity : Activity() {
         running = false
         statusText.text = "Servidor detenido"
     }
+
+    private fun cleanHostname(value: String): String =
+        value.trim().lowercase().removeSuffix(".local").replace(Regex("[^a-z0-9-]"), "-")
+            .trim('-').take(40)
 
     private fun detectAddresses(port: Int = portInputOrDefault()) {
         val all = mutableListOf<Pair<String, String>>()
@@ -196,10 +243,19 @@ class MainActivity : Activity() {
         } catch (_: Exception) {}
         addressesText.text = if (all.isEmpty()) "No se detectaron IPv4. Activa Wi-Fi/hotspot y vuelve a intentar."
             else all.joinToString("\n") { (iface, ip) -> "$iface  •  $ip" }
-        val preferred = all.firstOrNull { it.second.startsWith("192.168.") || it.second.startsWith("10.") || it.second.startsWith("172.") }?.second
-            ?: all.firstOrNull()?.second
-        localUrl = preferred?.let { "http://$it:$port/" } ?: ""
-        urlText.text = if (localUrl.isBlank()) "No se pudo determinar una IP local." else localUrl
+        preferredIp = all.firstOrNull { it.second.startsWith("192.168.") || it.second.startsWith("10.") || it.second.startsWith("172.") }?.second
+            ?: all.firstOrNull()?.second ?: ""
+        refreshLocalUrl(port)
+    }
+
+    private fun refreshLocalUrl(port: Int = portInputOrDefault()) {
+        val host = cleanHostname(hostnameInput.text.toString())
+        localUrl = when {
+            hostnameEnabled.isChecked && host.isNotBlank() -> "http://$host.local:$port/"
+            preferredIp.isNotBlank() -> "http://$preferredIp:$port/"
+            else -> ""
+        }
+        urlText.text = if (localUrl.isBlank()) "No se pudo determinar una dirección local." else localUrl
     }
 
     private fun portInputOrDefault() = portInput.text.toString().toIntOrNull() ?: 8080
