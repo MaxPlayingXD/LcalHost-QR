@@ -103,6 +103,10 @@ class WebServerService : Service() {
                     if (line.isEmpty()) break
                 }
                 val root = DocumentFile.fromTreeUri(this, treeUri)
+                if (root == null) {
+                    respond(client.getOutputStream(), 500, "Storage Unavailable", byteArrayOf(), "text/plain")
+                    return
+                }
                 var file = root
                 if (path.isNotEmpty()) {
                     for (segment in path.split("/").filter { it.isNotEmpty() }) {
