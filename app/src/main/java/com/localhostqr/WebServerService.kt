@@ -107,10 +107,10 @@ class WebServerService : Service() {
                     respond(client.getOutputStream(), 500, "Storage Unavailable", byteArrayOf(), "text/plain")
                     return
                 }
-                var file: DocumentFile = root
+                var file: DocumentFile = root!!
                 if (path.isNotEmpty()) {
                     for (segment in path.split("/").filter { it.isNotEmpty() }) {
-                        val child = file.findFile(segment)
+                        val child = file!!.findFile(segment)
                         if (child == null) {
                             respond(client.getOutputStream(), 404, "Not Found", "File not found".toByteArray(), "text/plain")
                             return
@@ -118,18 +118,18 @@ class WebServerService : Service() {
                         file = child
                     }
                 }
-                if (file.isDirectory) {
-                    val index = file.findFile("index.html") ?: file.findFile("index.htm")
+                if (file!!.isDirectory) {
+                    val index = file!!.findFile("index.html") ?: file!!.findFile("index.htm")
                     if (index == null) {
                         respond(client.getOutputStream(), 403, "Forbidden", "No index.html in this folder".toByteArray(), "text/plain")
                         return
                     }
                     file = index
                 }
-                if (!file.isFile) {
+                if (!file!!.isFile) {
                     respond(client.getOutputStream(), 404, "Not Found", byteArrayOf(), "text/plain"); return
                 }
-                val mime = contentResolver.getType(file.uri) ?: mimeFor(file.name ?: "")
+                val mime = contentResolver.getType(file!!.uri) ?: mimeFor(file!!.name ?: "")
                 val bytes = contentResolver.openInputStream(file.uri)?.use { it.readBytes() } ?: byteArrayOf()
                 val out = client.getOutputStream()
                 val header = "HTTP/1.1 200 OK\r\nContent-Type: $mime; charset=utf-8\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n"
