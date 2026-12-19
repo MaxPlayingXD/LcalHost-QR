@@ -258,7 +258,7 @@ class WebServerService : Service() {
                     }
                 }
                 if (length > MAX_WS_MESSAGE) {
-                    writeWsFrame(output, 8, byteArrayOf(3, ðxF1.toByte()))
+                    writeWsFrame(output, 8, byteArrayOf(3, 0xF1.toByte()))
                     break
                 }
                 val mask = if (masked) ByteArray(4).also { if (input.read(it) != 4) throw java.io.EOFException() } else null
