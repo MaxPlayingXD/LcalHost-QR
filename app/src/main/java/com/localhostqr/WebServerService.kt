@@ -107,18 +107,24 @@ class WebServerService : Service() {
                     respond(client.getOutputStream(), 500, "Storage Unavailable", byteArrayOf(), "text/plain")
                     return
                 }
-                var file = root
+                var file: DocumentFile = root
                 if (path.isNotEmpty()) {
                     for (segment in path.split("/").filter { it.isNotEmpty() }) {
-                        file = file.findFile(segment) ?: run {
+                        val child = file.findFile(segment)
+                        if (child == null) {
                             respond(client.getOutputStream(), 404, "Not Found", "File not found".toByteArray(), "text/plain")
                             return
                         }
+                        file = child
                     }
                 }
-                if (file.isDirectory) file = file.findFile("index.html") ?: file.findFile("index.htm") ?: run {
-                    respond(client.getOutputStream(), 403, "Forbidden", "No index.html in this folder".toByteArray(), "text/plain")
-                    return
+                if (file.isDirectory) {
+                    val index = file.findFile("index.html") ?: file.findFile("index.htm")
+                    if (index == null) {
+                        respond(client.getOutputStream(), 403, "Forbidden", "No index.html in this folder".toByteArray(), "text/plain")
+                        return
+                    }
+                    file = index
                 }
                 if (!file.isFile) {
                     respond(client.getOutputStream(), 404, "Not Found", byteArrayOf(), "text/plain"); return
