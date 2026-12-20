@@ -310,7 +310,7 @@ class WebServerService : Service() {
             return
         }
 
-        val permission = db.permissionForToken(token)
+        val permission = db.permissionForToken(token) ?: if (db.sessionUser(token) != null) ProjectDatabase.ApiPermission(true, true, false) else null
         if (permission == null) {
             writeApiJson(socket, 401, JSONObject().put("ok", false).put("error", "Falta un token API válido en Authorization: Bearer <token>."))
             return
