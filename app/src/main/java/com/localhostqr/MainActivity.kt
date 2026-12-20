@@ -39,6 +39,7 @@ class MainActivity : Activity() {
     private lateinit var websocketEnabled: CheckBox
     private lateinit var websocketPathInput: EditText
     private var selectedId = ""
+    private var folderUri: Uri? = null
     private var loadingProject = false
     private var running = false
     private var localUrl = ""
