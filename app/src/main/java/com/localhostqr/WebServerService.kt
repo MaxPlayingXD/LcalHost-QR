@@ -320,8 +320,10 @@ class WebServerService : Service() {
             route == "/__api/v1/tables" && method == "GET" && permission.canRead ->
                 writeApiJson(socket, 200, JSONObject().put("ok", true).put("tables", db.listTables()))
 
-            route == "/__api/v1/stats" && method == "GET" && permission.canRead ->
-                writeApiJson(socket, 200, JSONObject().put("ok", true).put("stats", db.stats()))
+            route == "/__api/v1/stats" && method == "GET" && permission.canRead -> {
+                val stats = db.stats().put("websocketConnections", wsClients.size)
+                writeApiJson(socket, 200, JSONObject().put("ok", true).put("stats", stats))
+            }
 
             route == "/__api/v1/query" && method == "POST" -> {
                 if (!permission.isAdmin) {
@@ -385,6 +387,27 @@ class WebServerService : Service() {
                 }
             }
 
+            route.startsWith("/__api/v1/data/") && (method == "PATCH" || method == "DELETE") && permission.canWrite -> {
+                val parts = route.removePrefix("/__api/v1/data/").split("/")
+                if (parts.size != 2 || parts[1].toLongOrNull() == null) {
+                    writeApiJson(socket, 400, JSONObject().put("ok", false).put("error", "Usa /data/{tabla}/{id} para actualizar o eliminar."))
+                } else {
+                    try {
+                        val table = parts[0]
+                        val id = parts[1].toLong()
+                        if (method == "PATCH") {
+                            val changed = db.updateRecord(table, id, json)
+                            writeApiJson(socket, 200, JSONObject().put("ok", true).put("updatedRows", changed))
+                        } else {
+                            val deleted = db.deleteRecord(table, id)
+                            writeApiJson(socket, 200, JSONObject().put("ok", true).put("deletedRows", deleted))
+                        }
+                    } catch (error: Exception) {
+                        writeApiJson(socket, 400, JSONObject().put("ok", false).put("error", error.message ?: "No se pudo modificar el registro."))
+                    }
+                }
+            }
+
             else -> {
                 val required = when {
                     route.startsWith("/__api/v1/data/") || route == "/__api/v1/tables" ||
@@ -443,6 +466,7 @@ class WebServerService : Service() {
         output.flush()
         val client = WsClient(socket, output)
         wsClients.add(client)
+        updateRuntimeConnections()
         broadcast("{\"type\":\"presence\",\"count\":${wsClients.size}}", client)
         try {
             while (active.get() && !socket.isClosed) {
@@ -488,9 +512,17 @@ class WebServerService : Service() {
         } catch (_: Exception) {
         } finally {
             wsClients.remove(client)
+            updateRuntimeConnections()
             try { socket.close() } catch (_: Exception) {}
             broadcast("{\"type\":\"presence\",\"count\":${wsClients.size}}", null)
         }
+    }
+
+    private fun updateRuntimeConnections() {
+        getSharedPreferences("localhostqr_runtime", MODE_PRIVATE).edit()
+            .putString("project_id", projectId)
+            .putInt("ws_connections", wsClients.size)
+            .apply()
     }
 
     private fun broadcast(message: String, except: WsClient?) {
@@ -559,6 +591,7 @@ class WebServerService : Service() {
         server = null
         val snapshot = synchronized(wsClients) { wsClients.toList() }
         wsClients.clear()
+        updateRuntimeConnections()
         snapshot.forEach { try { it.socket.close() } catch (_: Exception) {} }
         stopMdns()
     }
