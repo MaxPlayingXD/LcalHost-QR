@@ -8,15 +8,22 @@ Android app to host a selected website folder over the local network, detect loc
 - Detect IPv4 addresses assigned to the phone.
 - Generate a QR code for the local site or any custom URL.
 - Open a local preview and copy the URL.
-- Keep the server running with a foreground notification.
+- Keep the server running with a foreground notification and stop it directly from that notification.
+- Bound incoming connections and requests to protect the phone from overload.
 
-## Local databases and HTTP API (1.4.0)
+## Local databases and HTTP API (1.5.0)
 - Every project can have its own private SQLite database stored on the phone.
 - Open **Database & API Manager** in the app for the SQL editor, table explorer, API tokens, storage manager, users and statistics.
 - The built-in HTTP API is available under `/__api/v1` on the project's local server.
 - Projects are isolated: each project has its own database and API tokens.
 - The API supports user registration/login sessions, table reads/inserts/updates/deletes, project file storage, runtime statistics and SQL access with the local administrator token.
 - See [Database and API guide](docs/DATABASE_API.md) and [JavaScript example](examples/localhostqr-api.js).
+
+## Security and privacy
+- Project databases, passwords, sessions and API tokens stay in the app's private storage; Android cloud backup is disabled for this app.
+- HTTP requests have bounded headers, body size and read timeouts; excess connections receive `503` instead of creating unlimited threads.
+- WebSocket frames are size-limited and checked for client masking.
+- The local server uses plain HTTP/WS, not HTTPS/WSS. Anyone with network access to the phone's port can load public website files. Use trusted networks only; never expose it directly to the public internet or send sensitive data over an untrusted network.
 
 ## Build
 Pushes to main and manual workflow runs build a debug APK. Download it from **Actions → Android APK → Artifacts**.
