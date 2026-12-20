@@ -37,6 +37,10 @@ class DatabaseActivity : Activity() {
     private lateinit var sqlEditor: EditText
     private lateinit var sqlResults: TextView
     private var adminToken = ""
+    private lateinit var tabStrip: LinearLayout
+    private lateinit var resultsContainer: LinearLayout
+    private val queryTabs = mutableListOf<Pair<String, String>>()
+    private var activeTab = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,97 +54,238 @@ class DatabaseActivity : Activity() {
     }
 
     private fun buildUi() {
+        queryTabs.clear()
+        queryTabs.add("Consulta 1" to "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_lh_%' ORDER BY name;")
+        activeTab = 0
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(20, 18, 20, 24)
+            setBackgroundColor(android.graphics.Color.rgb(15, 23, 42))
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(18, 16, 18, 12)
+            setBackgroundColor(android.graphics.Color.rgb(15, 23, 42))
+        }
+        header.addView(title("LocalHost SQL Studio", 25f).apply {
+            setTextColor(android.graphics.Color.WHITE)
+        })
+        header.addView(label(projectName + " · SQLite local").apply {
+            setTextColor(android.graphics.Color.rgb(203, 213, 225))
+        })
+        header.addView(button("← Volver al servidor") { finish() })
+        root.addView(header)
+
+        val dashboard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(16, 8, 16, 8)
+            setBackgroundColor(android.graphics.Color.rgb(30, 41, 59))
+        }
+        statsText = label("Calculando estadísticas…").apply {
+            setTextColor(android.graphics.Color.WHITE)
+        }
+        dashboard.addView(statsText)
+        dashboard.addView(button("Actualizar estadísticas") { refreshDashboard() })
+        root.addView(dashboard)
+
+        val workspaceScroll = ScrollView(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(16, 12, 16, 24)
             setBackgroundColor(android.graphics.Color.rgb(248, 250, 252))
         }
-        val scroll = ScrollView(this)
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-        content.addView(title("Base de datos", 27f))
-        content.addView(label(projectName + " · SQLite independiente"))
-        content.addView(label("Los datos se guardan en este teléfono. No necesitas Supabase, PostgreSQL ni una conexión a Internet para usar el motor local."))
-        content.addView(button("Volver al servidor") { finish() })
+        content.addView(title("CONSULTAS SQL", 15f))
+        content.addView(label("Abre varias consultas, cambia entre ellas y ejecuta SQL real de SQLite."))
+        val tabScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        tabStrip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        tabScroll.addView(tabStrip)
+        content.addView(tabScroll)
+        content.addView(button("+ Nueva consulta") { addQueryTab() })
+
+        sqlEditor = EditText(this).apply {
+            setText(queryTabs[0].second)
+            hint = "SELECT * FROM clientes;"
+            minLines = 8
+            maxLines = 18
+            gravity = android.view.Gravity.TOP or android.view.Gravity.START
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setTextColor(android.graphics.Color.rgb(226, 232, 240))
+            setHintTextColor(android.graphics.Color.rgb(148, 163, 184))
+            typeface = android.graphics.Typeface.MONOSPACE
+            textSize = 13f
+            setPadding(14, 14, 14, 14)
+            setBackgroundColor(android.graphics.Color.rgb(15, 23, 42))
+        }
+        content.addView(sqlEditor, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        actions.addView(button("▶ Ejecutar") { executeSql() }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        actions.addView(button("Limpiar") { sqlEditor.setText("") }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        content.addView(actions)
+        content.addView(button("Crear tabla guiada") { prepareCreateTable() })
+        content.addView(button("Guardar consulta actual") {
+            saveActiveQuery()
+            toast("Consulta guardada en esta pestaña")
+        })
+
         content.addView(divider())
-
-        content.addView(title("Resumen", 19f))
-        statsText = label("Calculando estadísticas…")
-        content.addView(statsText)
-        content.addView(button("Actualizar estadísticas") { refreshDashboard() })
+        content.addView(title("RESULTADOS", 18f))
+        sqlResults = label("Ejecuta una consulta para ver sus resultados.")
+        sqlResults.setTextIsSelectable(true)
+        content.addView(sqlResults)
+        resultsContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 6, 0, 6)
+        }
+        content.addView(resultsContainer)
 
         content.addView(divider())
-        content.addView(title("API HTTP local", 19f))
-        content.addView(label(if (apiBase.isBlank()) "Inicia el servidor y activa la red local para obtener la dirección de la API." else "Base URL: " + apiBase + "/__api/v1"))
+        content.addView(title("EXPLORADOR DE BASE DE DATOS", 18f))
+        content.addView(label("Explora tablas, estructura, columnas, índices y registros sin tener que escribir cada consulta."))
+        tablesText = label("Cargando tablas…")
+        content.addView(tablesText)
+        content.addView(button("Actualizar explorador") { refreshTables() })
+        content.addView(button("Explorar tablas y estructura") { chooseTableToExplore() })
+        content.addView(button("Ver esquema e índices") { chooseTableSchema() })
+
+        content.addView(divider())
+        content.addView(title("API HTTP Y SEGURIDAD", 18f))
+        content.addView(label(if (apiBase.isBlank()) "Inicia el servidor para obtener la dirección de la API." else "API: " + apiBase + "/__api/v1"))
         content.addView(button("Copiar URL de la API") {
             if (apiBase.isBlank()) toast("Inicia el servidor y vuelve a abrir este panel.")
             else copy(apiBase + "/__api/v1", "URL de la API copiada")
         })
-        content.addView(label("Token administrador: guardado dentro de esta app. Úsalo solo desde herramientas de confianza; no lo incluyas en JavaScript público."))
         content.addView(button("Copiar token administrador") { copy(adminToken, "Token administrador copiado") })
         content.addView(button("Crear token con permisos limitados") { createScopedToken() })
         content.addView(button("Ver y revocar tokens") { showTokens() })
-        content.addView(label("Los tokens pertenecen exclusivamente a este proyecto. Un proyecto no puede consultar la base de datos de otro."))
 
         content.addView(divider())
-        content.addView(title("Editor SQL", 19f))
-        content.addView(label("Escribe SQL real de SQLite. Puedes crear tablas, consultar, insertar, actualizar y borrar registros. Las consultas SELECT muestran hasta 1 000 filas por ejecución."))
-        sqlEditor = EditText(this).apply {
-            setText("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_lh_%' ORDER BY name;")
-            hint = "SELECT * FROM clientes;"
-            minLines = 7
-            maxLines = 14
-            gravity = android.view.Gravity.TOP or android.view.Gravity.START
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            setTextColor(android.graphics.Color.rgb(15, 23, 42))
-            typeface = android.graphics.Typeface.MONOSPACE
-            textSize = 13f
-            setPadding(14, 14, 14, 14)
-            setBackgroundColor(android.graphics.Color.WHITE)
-        }
-        content.addView(sqlEditor, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
-        content.addView(button("▶ Ejecutar SQL") { executeSql() })
-        content.addView(button("Crear tabla rápidamente") { prepareCreateTable() })
-        content.addView(button("Vaciar editor") { sqlEditor.setText("") })
-        content.addView(title("Resultados", 16f))
-        sqlResults = TextView(this).apply {
-            text = "El resultado de cada consulta aparecerá aquí."
-            textSize = 12f
-            typeface = android.graphics.Typeface.MONOSPACE
-            setTextColor(android.graphics.Color.rgb(15, 23, 42))
-            setPadding(14, 14, 14, 14)
-            setBackgroundColor(android.graphics.Color.WHITE)
-            setTextIsSelectable(true)
-        }
-        content.addView(sqlResults, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
-
-        content.addView(divider())
-        content.addView(title("Tablas y registros", 19f))
-        tablesText = label("Sin tablas de usuario.")
-        content.addView(tablesText)
-        content.addView(button("Actualizar tablas") { refreshTables() })
-        content.addView(button("Explorar registros de una tabla") { chooseTableToExplore() })
-
-        content.addView(divider())
-        content.addView(title("Usuarios y sesiones", 19f))
+        content.addView(title("USUARIOS Y SESIONES", 18f))
         content.addView(label("Las webs pueden registrar usuarios e iniciar sesión mediante la API. Las contraseñas se almacenan con PBKDF2 y las sesiones expiran después de 7 días."))
         content.addView(button("Ver usuarios registrados") { showUsers() })
 
         content.addView(divider())
-        content.addView(title("Almacenamiento de archivos", 19f))
-        storageText = label("Todavía no hay archivos.")
+        content.addView(title("ALMACENAMIENTO", 18f))
+        storageText = label("Cargando archivos…")
         content.addView(storageText)
         content.addView(button("Subir archivo a este proyecto") { chooseStorageFile() })
         content.addView(button("Ver y administrar archivos") { showStorageFiles() })
-        content.addView(label("Los archivos se guardan en el almacenamiento privado de la app, separados por proyecto. El límite actual por archivo es 5 MB."))
+        content.addView(label("Archivos privados por proyecto · máximo 5 MB por archivo."))
 
         content.addView(divider())
-        content.addView(title("Permisos y aislamiento", 19f))
-        content.addView(label("• Base de datos SQLite separada por proyecto.\n• Token administrador para operaciones SQL.\n• Tokens de lectura o lectura/escritura para la API.\n• Las tablas internas de usuarios, sesiones y permisos no aparecen en el explorador público.\n• Las peticiones HTTP viajan por la red local sin cifrado TLS: usa redes de confianza."))
+        content.addView(label("Cada proyecto mantiene su propia base SQLite y sus propios tokens. El servidor debe permanecer activo para que otros dispositivos accedan a la API. HTTP local no cifra el tráfico: utiliza redes de confianza."))
 
-        scroll.addView(content)
-        root.addView(scroll)
+        workspaceScroll.addView(content)
+        root.addView(workspaceScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+        renderQueryTabs()
+    }
+
+    private fun addQueryTab() {
+        saveActiveQuery()
+        val next = queryTabs.size + 1
+        queryTabs.add("Consulta " + next to "")
+        activeTab = queryTabs.lastIndex
+        sqlEditor.setText("")
+        renderQueryTabs()
+    }
+
+    private fun saveActiveQuery() {
+        if (queryTabs.isEmpty() || activeTab !in queryTabs.indices) return
+        queryTabs[activeTab] = queryTabs[activeTab].first to sqlEditor.text.toString()
+    }
+
+    private fun renderQueryTabs() {
+        if (!::tabStrip.isInitialized) return
+        tabStrip.removeAllViews()
+        queryTabs.forEachIndexed { index, tab ->
+            val labelText = if (index == activeTab) "● " + tab.first else tab.first
+            tabStrip.addView(button(labelText) {
+                saveActiveQuery()
+                activeTab = index
+                sqlEditor.setText(queryTabs[index].second)
+                renderQueryTabs()
+            })
+        }
+    }
+
+    private fun chooseTableSchema() {
+        val tables = database.listTables()
+        if (tables.length() == 0) {
+            toast("Todavía no hay tablas de usuario.")
+            return
+        }
+        val names = Array(tables.length()) { tables.getString(it) }
+        AlertDialog.Builder(this).setTitle("Estructura de tabla")
+            .setItems(names) { _, which -> inspectTableSchema(names[which]) }
+            .setNegativeButton("Cerrar", null).show()
+    }
+
+    private fun inspectTableSchema(table: String) {
+        try {
+            val safe = table.replace("\"", "\"\"")
+            val columns = database.runSql("PRAGMA table_info(\"" + safe + "\")")
+            val indexes = database.runSql("PRAGMA index_list(\"" + safe + "\")")
+            val schema = JSONObject()
+                .put("table", table)
+                .put("columns", columns.optJSONArray("rows") ?: JSONArray())
+                .put("indexes", indexes.optJSONArray("rows") ?: JSONArray())
+            showJsonDialog("Esquema: " + table, schema)
+        } catch (error: Exception) {
+            showMessage("Esquema", error.message ?: "No se pudo leer la estructura.")
+        }
+    }
+
+    private fun renderResultGrid(result: JSONObject) {
+        resultsContainer.removeAllViews()
+        if (!result.optBoolean("isQuery")) return
+        val columns = result.optJSONArray("columns") ?: JSONArray()
+        val rows = result.optJSONArray("rows") ?: JSONArray()
+        if (columns.length() == 0) return
+
+        val table = android.widget.TableLayout(this).apply {
+            isStretchAllColumns = false
+            setPadding(4, 4, 4, 4)
+        }
+        fun cell(value: String, header: Boolean, onClick: (() -> Unit)? = null): TextView {
+            return TextView(this).apply {
+                text = value
+                textSize = 12f
+                typeface = if (header) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.MONOSPACE
+                setTextColor(if (header) android.graphics.Color.WHITE else android.graphics.Color.rgb(30, 41, 59))
+                setBackgroundColor(if (header) android.graphics.Color.rgb(51, 65, 85) else android.graphics.Color.WHITE)
+                setPadding(12, 10, 12, 10)
+                setOnClickListener { onClick?.invoke() }
+            }
+        }
+        val headerRow = android.widget.TableRow(this)
+        for (c in 0 until columns.length()) headerRow.addView(cell(columns.optString(c), true))
+        table.addView(headerRow)
+        for (r in 0 until rows.length()) {
+            val values = rows.optJSONArray(r) ?: JSONArray()
+            val rowView = android.widget.TableRow(this)
+            for (c in 0 until columns.length()) {
+                val raw = values.opt(c)
+                val value = if (raw == null || raw == JSONObject.NULL) "NULL" else raw.toString()
+                rowView.addView(cell(value.take(120), false) {
+                    AlertDialog.Builder(this)
+                        .setTitle(columns.optString(c))
+                        .setMessage(value)
+                        .setPositiveButton("Copiar") { _, _ -> copy(value, "Valor copiado") }
+                        .setNegativeButton("Cerrar", null).show()
+                })
+            }
+            table.addView(rowView)
+        }
+        val horizontal = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = true
+            addView(table)
+        }
+        resultsContainer.addView(horizontal)
+        resultsContainer.addView(label(rows.length().toString() + " filas · toca una celda para ver o copiar su valor."))
     }
 
     private fun refreshDashboard() {
@@ -170,7 +315,9 @@ class DatabaseActivity : Activity() {
         val sql = sqlEditor.text.toString()
         try {
             val result = database.runSql(sql)
+            saveActiveQuery()
             sqlResults.text = formatSqlResult(result)
+            renderResultGrid(result)
             refreshDashboard()
         } catch (error: Exception) {
             sqlResults.text = "ERROR SQL\n" + (error.message ?: "No se pudo ejecutar la consulta.")
