@@ -213,6 +213,51 @@ class ProjectDatabase(context: Context, projectId: String) : SQLiteOpenHelper(
         return id
     }
 
+    fun updateRecord(table: String, id: Long, data: JSONObject): Int {
+        require(isSafeUserTable(table)) { "Nombre de tabla no válido o tabla protegida." }
+        require(id > 0) { "ID de registro no válido." }
+        require(data.length() in 1..80) { "El registro debe contener campos para actualizar." }
+        val exists = readableDatabase.rawQuery(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=? AND name NOT LIKE '_lh_%'",
+            arrayOf(table)
+        ).use { it.moveToFirst() }
+        require(exists) { "La tabla no existe." }
+        val values = ContentValues()
+        val keys = data.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            require(key != "id" && key.matches(Regex("[A-Za-z_][A-Za-z0-9_]{0,62}"))) {
+                "Campo no válido para modificar: " + key
+            }
+            val value = data.opt(key)
+            when (value) {
+                null, JSONObject.NULL -> values.putNull(key)
+                is Boolean -> values.put(key, if (value) 1 else 0)
+                is Int -> values.put(key, value)
+                is Long -> values.put(key, value)
+                is Double -> values.put(key, value)
+                is String -> values.put(key, value)
+                else -> values.put(key, value.toString())
+            }
+        }
+        val changed = writableDatabase.update(table, values, "id=?", arrayOf(id.toString()))
+        incrementStat(writableDatabase, "queries")
+        return changed
+    }
+
+    fun deleteRecord(table: String, id: Long): Int {
+        require(isSafeUserTable(table)) { "Nombre de tabla no válido o tabla protegida." }
+        require(id > 0) { "ID de registro no válido." }
+        val exists = readableDatabase.rawQuery(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=? AND name NOT LIKE '_lh_%'",
+            arrayOf(table)
+        ).use { it.moveToFirst() }
+        require(exists) { "La tabla no existe." }
+        val deleted = writableDatabase.delete(table, "id=?", arrayOf(id.toString()))
+        incrementStat(writableDatabase, "queries")
+        return deleted
+    }
+
     fun registerUser(username: String, password: String): JSONObject {
         val cleanName = username.trim()
         require(cleanName.matches(Regex("[A-Za-z0-9_.-]{3,32}"))) {
