@@ -60,6 +60,7 @@ class WebServerService : Service() {
         ThreadPoolExecutor.AbortPolicy()
     )
     private val wsClients = Collections.synchronizedSet(mutableSetOf<WsClient>())
+    private val httpClients = Collections.synchronizedSet(mutableSetOf<Socket>())
     @Volatile private var server: ServerSocket? = null
     @Volatile private var rootUri: Uri? = null
     @Volatile private var port: Int = 8080
@@ -141,6 +142,7 @@ class WebServerService : Service() {
                 if (hostname.isNotBlank()) publishMdns()
                 while (active.get()) {
                     val client = socket.accept()
+                    httpClients.add(client)
                     try {
                         clients.execute { handle(client, tree) }
                     } catch (_: java.util.concurrent.RejectedExecutionException) {
@@ -148,6 +150,7 @@ class WebServerService : Service() {
                             respond(client.getOutputStream(), 503, "Service Unavailable",
                                 "Servidor ocupado. Inténtalo de nuevo.".toByteArray(Charsets.UTF_8), "text/plain; charset=utf-8")
                         } catch (_: Exception) {}
+                        httpClients.remove(client)
                         try { client.close() } catch (_: Exception) {}
                     }
                 }
@@ -329,6 +332,7 @@ class WebServerService : Service() {
         } catch (_: Exception) {
             try { socket.close() } catch (_: Exception) {}
         } finally {
+            httpClients.remove(socket)
             try { if (!wsClients.any { it.socket === socket }) socket.close() } catch (_: Exception) {}
         }
     }
@@ -682,6 +686,9 @@ class WebServerService : Service() {
         wsClients.clear()
         updateRuntimeConnections()
         snapshot.forEach { try { it.socket.close() } catch (_: Exception) {} }
+        val openSockets = synchronized(httpClients) { httpClients.toList() }
+        httpClients.clear()
+        openSockets.forEach { try { it.close() } catch (_: Exception) {} }
         stopMdns()
     }
 
