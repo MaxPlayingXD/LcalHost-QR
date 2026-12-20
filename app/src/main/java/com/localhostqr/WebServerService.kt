@@ -3,6 +3,7 @@ package com.localhostqr
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.net.ConnectivityManager
@@ -109,13 +110,25 @@ class WebServerService : Service() {
         return START_STICKY
     }
 
-    private fun notification(message: String): Notification =
-        NotificationCompat.Builder(this, CHANNEL)
+    private fun notification(message: String): Notification {
+        val stopIntent = PendingIntent.getService(
+            this, 78, Intent(this, WebServerService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val openIntent = PendingIntent.getActivity(
+            this, 79, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(this, CHANNEL)
             .setContentTitle("LocalHost QR")
             .setContentText(message)
             .setSmallIcon(android.R.drawable.stat_sys_upload)
+            .setContentIntent(openIntent)
+            .addAction(android.R.drawable.ic_media_pause, "Detener servidor", stopIntent)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .build()
+    }
 
     @Synchronized private fun startServer() {
         if (active.get()) stopSocketOnly()
