@@ -537,10 +537,11 @@ class WebServerService : Service() {
             val pair = it.split("=", limit = 2)
             if (pair.size == 2) URLDecoder.decode(pair[0], "UTF-8") to URLDecoder.decode(pair[1], "UTF-8") else null
         }.toMap()
-        if (params["auth"] == "1") {
-            val sessionToken = params["token"] ?: ""
-            val db = projectDatabase ?: ProjectDatabase(this, projectId).also { projectDatabase = it }
-            if (db.sessionUser(sessionToken) == null) { socket.close(); return }
+        val sessionToken = params["token"] ?: ""
+        val db = projectDatabase ?: ProjectDatabase(this, projectId).also { projectDatabase = it }
+        if (db.sessionUser(sessionToken) == null) {
+            socket.close()
+            return
         }
         val key = headers["sec-websocket-key"] ?: run { socket.close(); return }
         if (key.length > 128 || headers["sec-websocket-version"] != "13") {
