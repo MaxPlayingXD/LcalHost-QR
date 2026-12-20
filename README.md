@@ -22,7 +22,7 @@ Android app to host a selected website folder over the local network, detect loc
 ## Security and privacy
 - Project databases, passwords, sessions and API tokens stay in the app's private storage; Android cloud backup is disabled for this app.
 - HTTP requests have bounded headers, body size and read timeouts; excess connections receive `503` instead of creating unlimited threads.
-- WebSocket frames are size-limited and checked for client masking.
+- WebSocket connections require a valid user session from the same project; frames are size-limited and checked for client masking.
 - The local server uses plain HTTP/WS, not HTTPS/WSS. Anyone with network access to the phone's port can load public website files. Use trusted networks only; never expose it directly to the public internet or send sensitive data over an untrusted network.
 
 ## Build
