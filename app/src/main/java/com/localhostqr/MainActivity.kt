@@ -120,6 +120,9 @@ class MainActivity : Activity() {
         websocketPathInput = edit("/ws", "/ws"); content.addView(websocketPathInput)
         content.addView(label("WebSocket permite comunicación bidireccional en tiempo real: chats, paneles en vivo, juegos multijugador, notificaciones y sincronización. No necesita Supabase ni servicios externos."))
         content.addView(label("Endpoint: ws://IP:PUERTO/ruta. El servidor retransmite mensajes de texto a los clientes conectados; no guarda historial ni crea cuentas."))
+        content.addView(title("Base de datos local", 19f))
+        content.addView(label("Una base SQLite independiente por proyecto, con editor SQL, API HTTP, usuarios, sesiones, archivos, permisos y estadísticas."))
+        content.addView(button("ABRIR ADMINISTRADOR SQL Y API") { openDatabaseManager() })
         content.addView(button("GUARDAR CONFIGURACIÓN") { saveCurrentSettings(); toast("Configuración guardada") })
         content.addView(button("INICIAR / APLICAR PROYECTO") { startServer() })
         content.addView(button("DETENER SERVIDOR") { stopServer() })
@@ -241,6 +244,19 @@ class MainActivity : Activity() {
         val used = projects.map { it.port }.toSet()
         return (8081..65535).firstOrNull { it !in used } ?: 8080
     }
+    private fun openDatabaseManager() {
+        saveCurrentSettings()
+        val project = current ?: return
+        val host = if (preferredIp.isNotBlank()) "http://" + preferredIp + ":" + project.port
+            else localUrl.trimEnd('/')
+        startActivity(Intent(this, DatabaseActivity::class.java).apply {
+            putExtra(DatabaseActivity.EXTRA_PROJECT_ID, project.id)
+            putExtra(DatabaseActivity.EXTRA_PROJECT_NAME, project.name)
+            putExtra(DatabaseActivity.EXTRA_API_BASE, host)
+            putExtra(DatabaseActivity.EXTRA_PORT, project.port)
+        })
+    }
+
     private fun chooseFolder() { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), pickFolder) }
 
     @Deprecated("Deprecated in Android API, retained for broad compatibility")
@@ -268,6 +284,7 @@ class MainActivity : Activity() {
             putExtra(WebServerService.EXTRA_TREE_URI, uri.toString()); putExtra(WebServerService.EXTRA_PORT, p.port)
             putExtra(WebServerService.EXTRA_HOSTNAME, if (p.mdns) p.hostname else "")
             putExtra(WebServerService.EXTRA_WS_ENABLED, p.websocket); putExtra(WebServerService.EXTRA_WS_PATH, p.wsPath)
+            putExtra(WebServerService.EXTRA_PROJECT_ID, p.id)
         }
         ContextCompat.startForegroundService(this, intent); running = true
         statusText.text = "Proyecto " + p.name + " activo · puerto " + p.port + " · WebSocket " + if (p.websocket) p.wsPath else "desactivado"
