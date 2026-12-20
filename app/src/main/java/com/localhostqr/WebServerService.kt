@@ -39,7 +39,9 @@ class WebServerService : Service() {
         const val EXTRA_HOSTNAME = "hostname"
         const val EXTRA_WS_ENABLED = "ws_enabled"
         const val EXTRA_WS_PATH = "ws_path"
+        const val EXTRA_PROJECT_ID = "project_id"
         private const val CHANNEL = "localhost_qr_server"
+        private const val MAX_API_BODY_BYTES = 8 * 1024 * 1024
         private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
         private const val MAX_WS_MESSAGE = 65536
     }
@@ -54,6 +56,8 @@ class WebServerService : Service() {
     @Volatile private var hostname: String = ""
     @Volatile private var websocketEnabled: Boolean = true
     @Volatile private var websocketPath: String = "/ws"
+    @Volatile private var projectId: String = "default"
+    @Volatile private var projectDatabase: ProjectDatabase? = null
     @Volatile private var mdns: JmDNS? = null
     private var multicastLock: WifiManager.MulticastLock? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
@@ -83,6 +87,12 @@ class WebServerService : Service() {
                 hostname = intent.getStringExtra(EXTRA_HOSTNAME)?.trim()?.lowercase()?.removeSuffix(".local") ?: ""
                 websocketEnabled = intent.getBooleanExtra(EXTRA_WS_ENABLED, true)
                 websocketPath = normalizeWebSocketPath(intent.getStringExtra(EXTRA_WS_PATH) ?: "/ws")
+                val nextProjectId = intent.getStringExtra(EXTRA_PROJECT_ID) ?: "default"
+                if (projectId != nextProjectId) {
+                    projectDatabase?.close()
+                    projectDatabase = null
+                }
+                projectId = nextProjectId
                 startForeground(77, notification("Servidor local activo en el puerto $port"))
                 startServer()
             }
@@ -186,11 +196,31 @@ class WebServerService : Service() {
                 return
             }
 
+            val decodedPath = URLDecoder.decode(target.substringBefore("?"), "UTF-8")
+            if (method == "OPTIONS" && decodedPath.startsWith("/__api/v1")) {
+                writeApiResponse(socket, 204, "No Content", byteArrayOf(), "application/json")
+                return
+            }
+            val contentLength = headers["content-length"]?.toIntOrNull() ?: 0
+            if (contentLength < 0 || contentLength > MAX_API_BODY_BYTES) {
+                writeApiResponse(socket, 413, "Payload Too Large",
+                    JSONObject().put("ok", false).put("error", "El cuerpo supera el límite de 8 MB.").toString().toByteArray(Charsets.UTF_8),
+                    "application/json")
+                return
+            }
+            val requestBody = if (method == "POST" || method == "PUT" || method == "PATCH" || method == "DELETE")
+                readRequestBody(input, contentLength) else byteArrayOf()
+
+            if (decodedPath.startsWith("/__api/v1")) {
+                handleApiRequest(socket, method, decodedPath, headers, requestBody)
+                return
+            }
+
             if (method != "GET" && method != "HEAD") {
                 respond(socket.getOutputStream(), 405, "Method Not Allowed", "Only GET and HEAD are supported".toByteArray(), "text/plain")
                 return
             }
-            val path = URLDecoder.decode(target.substringBefore("?"), "UTF-8").removePrefix("/")
+            val path = decodedPath.removePrefix("/")
             if (path.split("/").any { it == ".." }) {
                 respond(socket.getOutputStream(), 403, "Forbidden", byteArrayOf(), "text/plain"); return
             }
@@ -229,6 +259,177 @@ class WebServerService : Service() {
         } finally {
             try { if (!wsClients.any { it.socket === socket }) socket.close() } catch (_: Exception) {}
         }
+    }
+
+    private fun handleApiRequest(
+        socket: Socket,
+        method: String,
+        path: String,
+        headers: Map<String, String>,
+        body: ByteArray
+    ) {
+        val db = projectDatabase ?: ProjectDatabase(this, projectId).also { projectDatabase = it }
+        db.recordApiRequest()
+        val route = path.removeSuffix("/")
+        val token = headers["authorization"]?.let {
+            if (it.startsWith("Bearer ", true)) it.substringAfter(" ").trim() else it.trim()
+        } ?: ""
+        val json = try {
+            if (body.isEmpty()) JSONObject() else JSONObject(String(body, Charsets.UTF_8))
+        } catch (_: Exception) {
+            writeApiJson(socket, 400, JSONObject().put("ok", false).put("error", "JSON no válido."))
+            return
+        }
+
+        if (route == "/__api/v1/health" && method == "GET") {
+            writeApiJson(socket, 200, JSONObject().put("ok", true)
+                .put("service", "LocalHost QR API").put("version", 1).put("database", "SQLite"))
+            return
+        }
+
+        if (route == "/__api/v1/auth/register" && method == "POST") {
+            try {
+                val result = db.registerUser(json.optString("username"), json.optString("password"))
+                writeApiJson(socket, 201, result)
+            } catch (error: Exception) {
+                writeApiJson(socket, 400, JSONObject().put("ok", false).put("error", error.message ?: "No se pudo registrar el usuario."))
+            }
+            return
+        }
+        if (route == "/__api/v1/auth/login" && method == "POST") {
+            val result = db.loginUser(json.optString("username"), json.optString("password"))
+            if (result == null) writeApiJson(socket, 401, JSONObject().put("ok", false).put("error", "Usuario o contraseña incorrectos."))
+            else writeApiJson(socket, 200, result)
+            return
+        }
+        if (route == "/__api/v1/auth/me" && method == "GET") {
+            val user = db.sessionUser(token)
+            if (user == null) writeApiJson(socket, 401, JSONObject().put("ok", false).put("error", "Sesión inválida o expirada."))
+            else writeApiJson(socket, 200, JSONObject().put("ok", true).put("user", user))
+            return
+        }
+
+        val permission = db.permissionForToken(token)
+        if (permission == null) {
+            writeApiJson(socket, 401, JSONObject().put("ok", false).put("error", "Falta un token API válido en Authorization: Bearer <token>."))
+            return
+        }
+
+        when {
+            route == "/__api/v1/tables" && method == "GET" && permission.canRead ->
+                writeApiJson(socket, 200, JSONObject().put("ok", true).put("tables", db.listTables()))
+
+            route == "/__api/v1/stats" && method == "GET" && permission.canRead ->
+                writeApiJson(socket, 200, JSONObject().put("ok", true).put("stats", db.stats()))
+
+            route == "/__api/v1/query" && method == "POST" -> {
+                if (!permission.isAdmin) {
+                    writeApiJson(socket, 403, JSONObject().put("ok", false).put("error", "El editor SQL remoto requiere el token administrador."))
+                } else {
+                    try {
+                        val result = db.runSql(json.optString("sql"))
+                        writeApiJson(socket, 200, result)
+                    } catch (error: Exception) {
+                        writeApiJson(socket, 400, JSONObject().put("ok", false).put("error", error.message ?: "Error SQL."))
+                    }
+                }
+            }
+
+            route == "/__api/v1/storage" && method == "GET" && permission.canRead ->
+                writeApiJson(socket, 200, JSONObject().put("ok", true).put("files", db.storedFiles()))
+
+            route == "/__api/v1/storage" && method == "POST" && permission.canWrite -> {
+                try {
+                    val name = json.optString("name")
+                    val mime = json.optString("mimeType", "application/octet-stream")
+                    val encoded = json.optString("base64")
+                    if (encoded.isBlank()) throw IllegalArgumentException("Falta el contenido base64.")
+                    val bytes = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT)
+                    val saved = db.storeFile(name, mime, bytes)
+                    writeApiJson(socket, 201, JSONObject().put("ok", true).put("file", saved))
+                } catch (error: Exception) {
+                    writeApiJson(socket, 400, JSONObject().put("ok", false).put("error", error.message ?: "No se pudo guardar el archivo."))
+                }
+            }
+
+            route.startsWith("/__api/v1/storage/") && method == "GET" && permission.canRead -> {
+                val name = route.removePrefix("/__api/v1/storage/")
+                val file = db.storedFile(name)
+                if (file == null) writeApiJson(socket, 404, JSONObject().put("ok", false).put("error", "Archivo no encontrado."))
+                else writeApiResponse(socket, 200, "OK", file.readBytes(), db.storedMimeType(name))
+            }
+
+            route.startsWith("/__api/v1/storage/") && method == "DELETE" && permission.canWrite -> {
+                val name = route.removePrefix("/__api/v1/storage/")
+                val deleted = db.deleteStoredFile(name)
+                writeApiJson(socket, if (deleted) 200 else 404, JSONObject().put("ok", deleted))
+            }
+
+            route.startsWith("/__api/v1/data/") && method == "GET" && permission.canRead -> {
+                val table = route.removePrefix("/__api/v1/data/")
+                try {
+                    writeApiJson(socket, 200, db.tableRows(table))
+                } catch (error: Exception) {
+                    writeApiJson(socket, 400, JSONObject().put("ok", false).put("error", error.message ?: "No se pudo consultar la tabla."))
+                }
+            }
+
+            route.startsWith("/__api/v1/data/") && method == "POST" && permission.canWrite -> {
+                val table = route.removePrefix("/__api/v1/data/")
+                try {
+                    val id = db.insertRecord(table, json)
+                    writeApiJson(socket, 201, JSONObject().put("ok", true).put("insertedId", id))
+                } catch (error: Exception) {
+                    writeApiJson(socket, 400, JSONObject().put("ok", false).put("error", error.message ?: "No se pudo insertar el registro."))
+                }
+            }
+
+            else -> {
+                val required = when {
+                    route.startsWith("/__api/v1/data/") || route == "/__api/v1/tables" ||
+                        route == "/__api/v1/storage" -> "lectura o escritura"
+                    else -> "permisos adecuados"
+                }
+                writeApiJson(socket, 403, JSONObject().put("ok", false)
+                    .put("error", "Ruta no disponible, método incorrecto o token sin " + required + "."))
+            }
+        }
+    }
+
+    private fun readRequestBody(input: BufferedInputStream, length: Int): ByteArray {
+        if (length <= 0) return byteArrayOf()
+        val body = ByteArray(length)
+        var offset = 0
+        while (offset < length) {
+            val count = input.read(body, offset, length - offset)
+            if (count < 0) throw java.io.EOFException("Request body incompleto.")
+            offset += count
+        }
+        return body
+    }
+
+    private fun writeApiJson(socket: Socket, status: Int, body: JSONObject) {
+        val reason = when (status) {
+            200 -> "OK"; 201 -> "Created"; 204 -> "No Content"; 400 -> "Bad Request"
+            401 -> "Unauthorized"; 403 -> "Forbidden"; 404 -> "Not Found"
+            413 -> "Payload Too Large"; else -> "Internal Server Error"
+        }
+        writeApiResponse(socket, status, reason, body.toString().toByteArray(Charsets.UTF_8), "application/json; charset=utf-8")
+    }
+
+    private fun writeApiResponse(socket: Socket, status: Int, reason: String, body: ByteArray, mime: String) {
+        val output = socket.getOutputStream()
+        val header = "HTTP/1.1 " + status + " " + reason + "\r\n" +
+            "Content-Type: " + mime + "\r\n" +
+            "Content-Length: " + body.size + "\r\n" +
+            "Connection: close\r\n" +
+            "Access-Control-Allow-Origin: *\r\n" +
+            "Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS\r\n" +
+            "Access-Control-Allow-Headers: Authorization, Content-Type\r\n" +
+            "Cache-Control: no-store\r\n\r\n"
+        output.write(header.toByteArray(Charsets.US_ASCII))
+        if (status != 204) output.write(body)
+        output.flush()
     }
 
     private fun handleWebSocket(socket: Socket, input: BufferedInputStream, headers: Map<String, String>) {
@@ -369,6 +570,8 @@ class WebServerService : Service() {
 
     override fun onDestroy() {
         stopSocketOnly()
+        projectDatabase?.close()
+        projectDatabase = null
         try { networkCallback?.let { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } } catch (_: Exception) {}
         clients.shutdownNow()
         super.onDestroy()
