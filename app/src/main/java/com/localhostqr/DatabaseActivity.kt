@@ -328,12 +328,12 @@ class DatabaseActivity : Activity() {
 
     private fun formatSqlResult(result: JSONObject): String {
         if (!result.optBoolean("isQuery")) {
-            return "Consulta ejecutada correctamente.\nFilas afectadas: " +
-                result.optInt("affectedRows") + "\nTiempo: " + result.optLong("durationMs") + " ms"
+            return "Script ejecutado correctamente.\nInstrucciones: " + result.optInt("statementsExecuted", 1) +
+                "\nFilas afectadas: " + result.optInt("affectedRows") + "\nTiempo: " + result.optLong("durationMs") + " ms"
         }
         val columns = result.optJSONArray("columns") ?: JSONArray()
         val rows = result.optJSONArray("rows") ?: JSONArray()
-        if (columns.length() == 0) return "Consulta ejecutada. No hay columnas para mostrar."
+        if (columns.length() == 0) return "Script ejecutado: " + result.optInt("statementsExecuted", 1) + " instrucciones. No hay columnas para mostrar."
         val header = (0 until columns.length()).joinToString("  |  ") {
             columns.optString(it).take(28)
         }
