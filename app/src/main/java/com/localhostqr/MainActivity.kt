@@ -309,7 +309,10 @@ class MainActivity : Activity() {
                 val addresses = ni.inetAddresses
                 while (addresses.hasMoreElements()) {
                     val address = addresses.nextElement()
-                    if (address is Inet4Address && !address.isLoopbackAddress) all.add(ni.displayName to address.hostAddress)
+                    if (address is Inet4Address && !address.isLoopbackAddress) {
+                        val hostAddress = address.hostAddress ?: continue
+                        all.add(ni.displayName to hostAddress)
+                    }
                 }
             }
         } catch (_: Exception) {}
