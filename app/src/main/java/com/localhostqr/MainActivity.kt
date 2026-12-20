@@ -1,12 +1,12 @@
 package com.localhostqr
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
-import android.view.View
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.*
@@ -14,11 +14,19 @@ import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
+import org.json.JSONArray
+import org.json.JSONObject
 import java.net.Inet4Address
 import java.net.NetworkInterface
+import java.util.UUID
 
 class MainActivity : Activity() {
+    private data class Project(val id: String = UUID.randomUUID().toString(), var name: String,
+        var folder: String = "", var port: Int = 8080, var hostname: String = "localhostqr",
+        var mdns: Boolean = true, var websocket: Boolean = true, var wsPath: String = "/ws")
     private val pickFolder = 41
+    private val projects = mutableListOf<Project>()
+    private lateinit var projectSpinner: Spinner
     private lateinit var folderText: TextView
     private lateinit var statusText: TextView
     private lateinit var addressesText: TextView
@@ -28,152 +36,211 @@ class MainActivity : Activity() {
     private lateinit var portInput: EditText
     private lateinit var hostnameInput: EditText
     private lateinit var hostnameEnabled: CheckBox
-    private var folderUri: Uri? = null
+    private lateinit var websocketEnabled: CheckBox
+    private lateinit var websocketPathInput: EditText
+    private var selectedId = ""
+    private var loadingProject = false
     private var running = false
     private var localUrl = ""
     private var preferredIp = ""
+    private val current: Project? get() = projects.firstOrNull { it.id == selectedId }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.rgb(15, 23, 42)
         window.navigationBarColor = android.graphics.Color.rgb(15, 23, 42)
+        loadProjects()
         buildUi()
-        val prefs = getPreferences(0)
-        folderUri = prefs.getString("folder", null)?.let(Uri::parse)
-        hostnameInput.setText(prefs.getString("hostname", "localhostqr"))
-        hostnameEnabled.isChecked = prefs.getBoolean("hostname_enabled", true)
-        updateFolderLabel()
+        refreshProjectList()
         detectAddresses()
+    }
+
+    private fun loadProjects() {
+        val prefs = getPreferences(0)
+        val raw = prefs.getString("projects_v2", null)
+        if (!raw.isNullOrBlank()) try {
+            val array = JSONArray(raw)
+            for (i in 0 until array.length()) {
+                val o = array.getJSONObject(i)
+                projects.add(Project(o.optString("id", UUID.randomUUID().toString()),
+                    o.optString("name", "Proyecto " + (i + 1)), o.optString("folder", ""),
+                    o.optInt("port", 8080).coerceIn(1024, 65535), o.optString("hostname", "localhostqr"),
+                    o.optBoolean("mdns", true), o.optBoolean("websocket", true),
+                    normalizeWsPath(o.optString("wsPath", "/ws"))))
+            }
+        } catch (_: Exception) { projects.clear() }
+        if (projects.isEmpty()) projects.add(Project(name = "Mi primer proyecto",
+            folder = prefs.getString("folder", "") ?: "",
+            hostname = prefs.getString("hostname", "localhostqr") ?: "localhostqr",
+            mdns = prefs.getBoolean("hostname_enabled", true)))
+        selectedId = prefs.getString("selected_project", projects.first().id) ?: projects.first().id
+        if (current == null) selectedId = projects.first().id
+        persistProjects()
+    }
+
+    private fun persistProjects() {
+        val array = JSONArray()
+        projects.forEach { p -> array.put(JSONObject().apply {
+            put("id", p.id); put("name", p.name); put("folder", p.folder); put("port", p.port)
+            put("hostname", p.hostname); put("mdns", p.mdns); put("websocket", p.websocket); put("wsPath", p.wsPath)
+        }) }
+        getPreferences(0).edit().putString("projects_v2", array.toString())
+            .putString("selected_project", selectedId).apply()
     }
 
     private fun buildUi() {
         val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(24, 22, 24, 28)
+            orientation = LinearLayout.VERTICAL; setPadding(22, 20, 22, 28)
             setBackgroundColor(android.graphics.Color.rgb(248, 250, 252))
         }
         val scroll = ScrollView(this)
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val title = TextView(this).apply {
-            text = "LocalHost QR"
-            textSize = 28f
-            setTextColor(android.graphics.Color.rgb(15, 23, 42))
-            setTypeface(null, android.graphics.Typeface.BOLD)
-        }
-        content.addView(title)
-        content.addView(label("Publica una web desde tu teléfono, sin Internet."))
-        folderText = label("Ninguna carpeta seleccionada")
-        content.addView(folderText)
-        content.addView(button("Seleccionar carpeta de la web") { chooseFolder() })
-
-        content.addView(label("Puerto del servidor"))
-        portInput = EditText(this).apply {
-            setText("8080")
-            inputType = 2
-            isSingleLine = true
-        }
-        content.addView(portInput)
-
-        content.addView(label("Nombre local permanente (mDNS)"))
-        hostnameEnabled = CheckBox(this).apply {
-            text = "Usar dirección .local en lugar de la IP"
-            isChecked = true
-        }
-        content.addView(hostnameEnabled)
-        hostnameInput = EditText(this).apply {
-            setText("localhostqr")
-            hint = "Ejemplo: localhostqr"
-            isSingleLine = true
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
-        }
-        content.addView(hostnameInput)
-        content.addView(label("La dirección será http://nombre.local:puerto/. Usa letras, números y guiones."))
-        content.addView(button("INICIAR SERVIDOR") { startServer() })
-        content.addView(button("APLICAR CAMBIOS DEL NOMBRE") {
-            if (running) startServer() else toast("Inicia primero el servidor")
-        })
+        content.addView(title("LocalHost QR", 28f))
+        content.addView(label("Tus webs, proyectos y servidores locales en un solo lugar."))
+        content.addView(title("MIS PROYECTOS", 18f))
+        projectSpinner = Spinner(this); content.addView(projectSpinner)
+        content.addView(button("＋ Nuevo proyecto") { createProject() })
+        content.addView(button("Renombrar proyecto") { renameProject() })
+        content.addView(button("Eliminar proyecto") { deleteProject() })
+        content.addView(divider())
+        content.addView(title("Archivos de la web", 19f))
+        folderText = label("Ninguna carpeta seleccionada"); content.addView(folderText)
+        content.addView(button("Seleccionar carpeta de este proyecto") { chooseFolder() })
+        content.addView(title("Servidor HTTP", 19f))
+        content.addView(label("Puerto (1024–65535)"))
+        portInput = edit("8080", "8080", true); content.addView(portInput)
+        content.addView(label("Dirección local mDNS"))
+        hostnameEnabled = CheckBox(this).apply { text = "Activar dirección .local" }; content.addView(hostnameEnabled)
+        hostnameInput = edit("localhostqr", "Nombre, por ejemplo: miweb"); content.addView(hostnameInput)
+        content.addView(label("Si mDNS no funciona en un dispositivo, usa la IP y el mismo puerto."))
+        content.addView(title("WebSocket en tiempo real", 19f))
+        websocketEnabled = CheckBox(this).apply { text = "Activar WebSocket para este proyecto" }; content.addView(websocketEnabled)
+        content.addView(label("Ruta del endpoint WebSocket"))
+        websocketPathInput = edit("/ws", "/ws"); content.addView(websocketPathInput)
+        content.addView(label("WebSocket permite comunicación bidireccional en tiempo real: chats, paneles en vivo, juegos multijugador, notificaciones y sincronización. No necesita Supabase ni servicios externos."))
+        content.addView(label("Endpoint: ws://IP:PUERTO/ruta. El servidor retransmite mensajes de texto a los clientes conectados; no guarda historial ni crea cuentas."))
+        content.addView(button("GUARDAR CONFIGURACIÓN") { saveCurrentSettings(); toast("Configuración guardada") })
+        content.addView(button("INICIAR / APLICAR PROYECTO") { startServer() })
         content.addView(button("DETENER SERVIDOR") { stopServer() })
-        statusText = label("Servidor detenido")
-        content.addView(statusText)
-
+        statusText = label("Servidor detenido"); content.addView(statusText)
+        content.addView(divider())
+        content.addView(title("Conexión y código QR", 19f))
         content.addView(label("Direcciones IP detectadas"))
-        addressesText = label("Buscando direcciones…")
-        content.addView(addressesText)
+        addressesText = label("Buscando direcciones…"); content.addView(addressesText)
         content.addView(button("Actualizar direcciones") { detectAddresses() })
-
-        content.addView(label("Dirección de la web local"))
-        urlText = label("Selecciona una carpeta e inicia el servidor.")
-        content.addView(urlText)
+        content.addView(label("Dirección de este proyecto"))
+        urlText = label("Selecciona una carpeta e inicia el servidor."); content.addView(urlText)
         content.addView(button("Copiar dirección local") {
             if (localUrl.isNotBlank()) {
                 val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("URL local", localUrl))
-                toast("Dirección copiada")
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("URL local", localUrl)); toast("Dirección copiada")
             }
         })
         content.addView(button("Abrir web local en esta app") { openPreview() })
-
-        content.addView(label("QR: dirección personalizada (opcional)"))
-        customUrl = EditText(this).apply {
-            hint = "https://ejemplo.com o http://192.168.1.20"
-            isSingleLine = true
-            inputType = UriTextInput
-        }
-        content.addView(customUrl)
+        content.addView(label("QR para una dirección personalizada"))
+        customUrl = edit("", "https://ejemplo.com o http://192.168.1.20"); content.addView(customUrl)
         content.addView(button("Generar QR de la dirección escrita") {
             val value = customUrl.text.toString().trim()
-            if (value.isBlank() || !(value.startsWith("http://") || value.startsWith("https://"))) {
-                toast("Escribe una dirección que comience por http:// o https://")
-            } else generateQr(value)
+            if (value.startsWith("http://") || value.startsWith("https://")) generateQr(value)
+            else toast("Escribe una dirección http:// o https:// válida")
         })
         content.addView(button("Generar QR de mi web local") {
             if (localUrl.isBlank()) toast("Primero inicia el servidor") else generateQr(localUrl)
         })
-        qrImage = ImageView(this).apply {
-            adjustViewBounds = true
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            setPadding(20, 20, 20, 20)
-        }
-        content.addView(qrImage, LinearLayout.LayoutParams(-1, 620))
-        content.addView(label("Los dispositivos deben estar en la misma Wi-Fi/hotspot. El nombre .local requiere que la red y el dispositivo cliente admitan mDNS."))
+        qrImage = ImageView(this).apply { adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER; setPadding(20, 20, 20, 20) }
+        content.addView(qrImage, LinearLayout.LayoutParams(-1, 560))
+        content.addView(label("Todos los dispositivos deben estar en la misma Wi-Fi o hotspot. Cada proyecto conserva su carpeta y configuración aunque cierres la app."))
 
-        hostnameEnabled.setOnCheckedChangeListener { _, checked ->
-            getPreferences(0).edit().putBoolean("hostname_enabled", checked).apply()
-            refreshLocalUrl()
+        projectSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+            override fun onItemSelected(parent: AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
+                if (loadingProject || position !in projects.indices) return
+                saveCurrentSettings(); selectedId = projects[position].id; persistProjects(); showProject()
+            }
         }
-        hostnameInput.addTextChangedListener(object : TextWatcher {
+        val watcher = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                getPreferences(0).edit().putString("hostname", s?.toString() ?: "").apply()
-                refreshLocalUrl()
+                if (!loadingProject) { saveCurrentSettings(); refreshLocalUrl() }
             }
             override fun afterTextChanged(s: Editable?) {}
-        })
-
-        scroll.addView(content)
-        root.addView(scroll)
-        setContentView(root)
+        }
+        portInput.addTextChangedListener(watcher); hostnameInput.addTextChangedListener(watcher); websocketPathInput.addTextChangedListener(watcher)
+        hostnameEnabled.setOnCheckedChangeListener { _, _ -> if (!loadingProject) { saveCurrentSettings(); refreshLocalUrl() } }
+        websocketEnabled.setOnCheckedChangeListener { _, _ -> if (!loadingProject) saveCurrentSettings() }
+        scroll.addView(content); root.addView(scroll); setContentView(root)
     }
 
-    private val UriTextInput: Int get() = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
-
+    private fun title(value: String, size: Float) = TextView(this).apply {
+        text = value; textSize = size; setTextColor(android.graphics.Color.rgb(15, 23, 42))
+        setTypeface(null, android.graphics.Typeface.BOLD); setPadding(0, 16, 0, 5)
+    }
     private fun label(value: String) = TextView(this).apply {
-        text = value
-        textSize = 15f
-        setTextColor(android.graphics.Color.rgb(51, 65, 85))
-        setPadding(0, 12, 0, 8)
+        text = value; textSize = 14f; setTextColor(android.graphics.Color.rgb(51, 65, 85)); setPadding(0, 9, 0, 7)
     }
-
+    private fun divider() = TextView(this).apply {
+        text = "────────────────────────────────"; setTextColor(android.graphics.Color.rgb(203, 213, 225)); setPadding(0, 10, 0, 4)
+    }
+    private fun edit(value: String, hintValue: String, numeric: Boolean = false) = EditText(this).apply {
+        setText(value); hint = hintValue; isSingleLine = true
+        inputType = if (numeric) 2 else android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+    }
     private fun button(value: String, action: () -> Unit) = Button(this).apply {
-        text = value
-        isAllCaps = false
-        setOnClickListener { action() }
+        text = value; isAllCaps = false; setOnClickListener { action() }
     }
 
-    private fun chooseFolder() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-        startActivityForResult(intent, pickFolder)
+    private fun refreshProjectList() {
+        loadingProject = true
+        projectSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, projects.map { it.name })
+        projectSpinner.setSelection(projects.indexOfFirst { it.id == selectedId }.coerceAtLeast(0), false)
+        loadingProject = false; showProject()
     }
+    private fun showProject() {
+        val p = current ?: return
+        loadingProject = true
+        portInput.setText(p.port.toString()); hostnameInput.setText(p.hostname)
+        hostnameEnabled.isChecked = p.mdns; websocketEnabled.isChecked = p.websocket
+        websocketPathInput.setText(p.wsPath); folderUri = p.folder.takeIf { it.isNotBlank() }?.let(Uri::parse)
+        updateFolderLabel(); loadingProject = false; refreshLocalUrl()
+    }
+    private fun saveCurrentSettings() {
+        val p = current ?: return
+        p.port = (portInput.text.toString().toIntOrNull() ?: p.port).coerceIn(1024, 65535)
+        p.hostname = cleanHostname(hostnameInput.text.toString()); p.mdns = hostnameEnabled.isChecked
+        p.websocket = websocketEnabled.isChecked; p.wsPath = normalizeWsPath(websocketPathInput.text.toString())
+        p.folder = folderUri?.toString() ?: p.folder; persistProjects()
+    }
+    private fun createProject() {
+        val input = EditText(this).apply { hint = "Nombre del proyecto"; setText("Nuevo proyecto") }
+        AlertDialog.Builder(this).setTitle("Crear proyecto").setView(input)
+            .setPositiveButton("Crear") { _, _ ->
+                val name = input.text.toString().trim().ifBlank { "Proyecto " + (projects.size + 1) }
+                val p = Project(name = name, port = nextAvailablePort())
+                projects.add(p); selectedId = p.id; persistProjects(); refreshProjectList(); toast("Proyecto creado")
+            }.setNegativeButton("Cancelar", null).show()
+    }
+    private fun renameProject() {
+        val p = current ?: return
+        val input = EditText(this).apply { setText(p.name); selectAll() }
+        AlertDialog.Builder(this).setTitle("Renombrar proyecto").setView(input)
+            .setPositiveButton("Guardar") { _, _ ->
+                p.name = input.text.toString().trim().ifBlank { p.name }; persistProjects(); refreshProjectList()
+            }.setNegativeButton("Cancelar", null).show()
+    }
+    private fun deleteProject() {
+        if (projects.size <= 1) { toast("Debes conservar al menos un proyecto"); return }
+        val p = current ?: return
+        AlertDialog.Builder(this).setTitle("Eliminar " + p.name + "?")
+            .setMessage("Se eliminará su configuración. Los archivos de la carpeta no se borrarán.")
+            .setNegativeButton("Cancelar", null).setPositiveButton("Eliminar") { _, _ ->
+                projects.remove(p); selectedId = projects.first().id; persistProjects(); refreshProjectList(); toast("Proyecto eliminado")
+            }.show()
+    }
+    private fun nextAvailablePort(): Int {
+        val used = projects.map { it.port }.toSet()
+        return (8081..65535).firstOrNull { it !in used } ?: 8080
+    }
+    private fun chooseFolder() { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), pickFolder) }
 
     @Deprecated("Deprecated in Android API, retained for broad compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -181,63 +248,50 @@ class MainActivity : Activity() {
         if (requestCode == pickFolder && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
             val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            contentResolver.takePersistableUriPermission(uri, flags)
-            folderUri = uri
-            getPreferences(0).edit().putString("folder", uri.toString()).apply()
-            updateFolderLabel()
-            toast("Carpeta seleccionada")
+            contentResolver.takePersistableUriPermission(uri, flags); folderUri = uri
+            current?.folder = uri.toString(); persistProjects(); updateFolderLabel(); toast("Carpeta guardada en este proyecto")
         }
     }
-
     private fun updateFolderLabel() {
         val name = folderUri?.let { DocumentFile.fromTreeUri(this, it)?.name }
-        folderText.text = if (name == null) "Ninguna carpeta seleccionada" else "Carpeta: $name"
+        folderText.text = if (name == null) "Ninguna carpeta seleccionada" else "Carpeta de " + (current?.name ?: "proyecto") + ": " + name
     }
-
     private fun startServer() {
-        val uri = folderUri
-        if (uri == null) { toast("Selecciona primero la carpeta de tu web"); return }
-        val port = portInput.text.toString().toIntOrNull()
-        if (port == null || port !in 1024..65535) { toast("Usa un puerto entre 1024 y 65535"); return }
-        val host = cleanHostname(hostnameInput.text.toString())
-        if (hostnameEnabled.isChecked && host.isBlank()) {
-            toast("Escribe un nombre local válido"); return
-        }
+        saveCurrentSettings()
+        val p = current ?: return
+        val uri = p.folder.takeIf { it.isNotBlank() }?.let(Uri::parse)
+        if (uri == null) { toast("Selecciona la carpeta de este proyecto"); return }
+        if (p.mdns && p.hostname.isBlank()) { toast("Escribe un nombre local válido"); return }
         val intent = Intent(this, WebServerService::class.java).apply {
             action = WebServerService.ACTION_START
-            putExtra(WebServerService.EXTRA_TREE_URI, uri.toString())
-            putExtra(WebServerService.EXTRA_PORT, port)
-            putExtra(WebServerService.EXTRA_HOSTNAME, if (hostnameEnabled.isChecked) host else "")
+            putExtra(WebServerService.EXTRA_TREE_URI, uri.toString()); putExtra(WebServerService.EXTRA_PORT, p.port)
+            putExtra(WebServerService.EXTRA_HOSTNAME, if (p.mdns) p.hostname else "")
+            putExtra(WebServerService.EXTRA_WS_ENABLED, p.websocket); putExtra(WebServerService.EXTRA_WS_PATH, p.wsPath)
         }
-        ContextCompat.startForegroundService(this, intent)
-        running = true
-        statusText.text = if (hostnameEnabled.isChecked) "Servidor iniciado. Anunciando $host.local…" else "Servidor iniciado (si el puerto está disponible)"
-        detectAddresses(port)
+        ContextCompat.startForegroundService(this, intent); running = true
+        statusText.text = "Proyecto " + p.name + " activo · puerto " + p.port + " · WebSocket " + if (p.websocket) p.wsPath else "desactivado"
+        detectAddresses(p.port)
     }
-
     private fun stopServer() {
         startService(Intent(this, WebServerService::class.java).setAction(WebServerService.ACTION_STOP))
-        running = false
-        statusText.text = "Servidor detenido"
+        running = false; statusText.text = "Servidor detenido"
     }
-
     private fun cleanHostname(value: String): String =
-        value.trim().lowercase().removeSuffix(".local").replace(Regex("[^a-z0-9-]"), "-")
-            .trim('-').take(40)
-
-    private fun detectAddresses(port: Int = portInputOrDefault()) {
+        value.trim().lowercase().removeSuffix(".local").replace(Regex("[^a-z0-9-]"), "-").trim('-').take(40)
+    private fun normalizeWsPath(value: String): String {
+        val clean = value.trim().replace(Regex("[^a-zA-Z0-9/_-]"), "")
+        return ("/" + clean.trim('/')).take(80).ifBlank { "/ws" }
+    }
+    private fun detectAddresses(port: Int = current?.port ?: 8080) {
         val all = mutableListOf<Pair<String, String>>()
         try {
             val interfaces = NetworkInterface.getNetworkInterfaces()
             while (interfaces.hasMoreElements()) {
-                val ni = interfaces.nextElement()
-                if (!ni.isUp || ni.isLoopback) continue
+                val ni = interfaces.nextElement(); if (!ni.isUp || ni.isLoopback) continue
                 val addresses = ni.inetAddresses
                 while (addresses.hasMoreElements()) {
                     val address = addresses.nextElement()
-                    if (address is Inet4Address && !address.isLoopbackAddress) {
-                        all.add(ni.displayName to address.hostAddress)
-                    }
+                    if (address is Inet4Address && !address.isLoopbackAddress) all.add(ni.displayName to address.hostAddress)
                 }
             }
         } catch (_: Exception) {}
@@ -247,41 +301,32 @@ class MainActivity : Activity() {
             ?: all.firstOrNull()?.second ?: ""
         refreshLocalUrl(port)
     }
-
-    private fun refreshLocalUrl(port: Int = portInputOrDefault()) {
-        val host = cleanHostname(hostnameInput.text.toString())
+    private fun refreshLocalUrl(port: Int = current?.port ?: 8080) {
+        val p = current
         localUrl = when {
-            hostnameEnabled.isChecked && host.isNotBlank() -> "http://$host.local:$port/"
+            p?.mdns == true && p.hostname.isNotBlank() -> "http://${p.hostname}.local:$port/"
             preferredIp.isNotBlank() -> "http://$preferredIp:$port/"
             else -> ""
         }
         urlText.text = if (localUrl.isBlank()) "No se pudo determinar una dirección local." else localUrl
     }
-
-    private fun portInputOrDefault() = portInput.text.toString().toIntOrNull() ?: 8080
-
     private fun generateQr(value: String) {
         try {
             val matrix = QRCodeWriter().encode(value, BarcodeFormat.QR_CODE, 640, 640)
             val bitmap = android.graphics.Bitmap.createBitmap(640, 640, android.graphics.Bitmap.Config.RGB_565)
-            for (x in 0 until 640) for (y in 0 until 640) {
+            for (x in 0 until 640) for (y in 0 until 640)
                 bitmap.setPixel(x, y, if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
-            }
-            qrImage.setImageBitmap(bitmap)
-            toast("QR generado")
-        } catch (e: Exception) { toast("No se pudo generar el QR: ${e.message}") }
+            qrImage.setImageBitmap(bitmap); toast("QR generado")
+        } catch (e: Exception) { toast("No se pudo generar el QR: " + e.message) }
     }
-
     private fun openPreview() {
+        val port = current?.port ?: 8080
         if (!running || localUrl.isBlank()) { toast("Inicia primero el servidor"); return }
         val web = WebView(this).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            webViewClient = WebViewClient()
-            loadUrl("http://127.0.0.1:${portInputOrDefault()}/")
+            settings.javaScriptEnabled = true; settings.domStorageEnabled = true
+            webViewClient = WebViewClient(); loadUrl("http://127.0.0.1:$port/")
         }
         setContentView(web)
     }
-
     private fun toast(value: String) = Toast.makeText(this, value, Toast.LENGTH_SHORT).show()
 }
