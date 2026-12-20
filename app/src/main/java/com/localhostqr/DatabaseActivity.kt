@@ -132,8 +132,12 @@ class DatabaseActivity : Activity() {
     private fun refreshDashboard() {
         try {
             val stats = database.stats()
+            val runtime = getSharedPreferences("localhostqr_runtime", MODE_PRIVATE)
+            val activeConnections = if (runtime.getString("project_id", "") == projectId)
+                runtime.getInt("ws_connections", 0) else 0
             statsText.text =
-                "Tablas: " + stats.optLong("tables") +
+                "Conexiones WebSocket activas: " + activeConnections +
+                "\nTablas: " + stats.optLong("tables") +
                 "\nUsuarios: " + stats.optLong("users") +
                 "\nConsultas SQL: " + stats.optLong("queries") +
                 "\nPeticiones API: " + stats.optLong("apiRequests") +
