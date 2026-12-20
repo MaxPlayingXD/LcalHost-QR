@@ -100,10 +100,15 @@ class WebServerService : Service() {
                 websocketPath = normalizeWebSocketPath(intent.getStringExtra(EXTRA_WS_PATH) ?: "/ws")
                 val nextProjectId = intent.getStringExtra(EXTRA_PROJECT_ID) ?: "default"
                 if (projectId != nextProjectId) {
-                    projectDatabase?.close()
-                    projectDatabase = null
+                    stopSocketOnly()
+                    synchronized(this) {
+                        projectDatabase?.close()
+                        projectDatabase = null
+                        projectId = nextProjectId
+                    }
+                } else {
+                    projectId = nextProjectId
                 }
-                projectId = nextProjectId
                 startForeground(77, notification("Servidor local activo en el puerto $port"))
                 startServer()
             }
@@ -337,6 +342,12 @@ class WebServerService : Service() {
         }
     }
 
+    @Synchronized private fun databaseForCurrentProject(): ProjectDatabase {
+        val existing = projectDatabase
+        if (existing != null) return existing
+        return ProjectDatabase(this, projectId).also { projectDatabase = it }
+    }
+
     private fun handleApiRequest(
         socket: Socket,
         method: String,
@@ -344,7 +355,7 @@ class WebServerService : Service() {
         headers: Map<String, String>,
         body: ByteArray
     ) {
-        val db = projectDatabase ?: ProjectDatabase(this, projectId).also { projectDatabase = it }
+        val db = databaseForCurrentProject()
         db.recordApiRequest()
         val route = path.removeSuffix("/")
         val token = headers["authorization"]?.let {
@@ -538,7 +549,7 @@ class WebServerService : Service() {
             if (pair.size == 2) URLDecoder.decode(pair[0], "UTF-8") to URLDecoder.decode(pair[1], "UTF-8") else null
         }.toMap()
         val sessionToken = params["token"] ?: ""
-        val db = projectDatabase ?: ProjectDatabase(this, projectId).also { projectDatabase = it }
+        val db = databaseForCurrentProject()
         if (db.sessionUser(sessionToken) == null) {
             socket.close()
             return
