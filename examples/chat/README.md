@@ -15,7 +15,7 @@ Chat de ejemplo para probar el servidor HTTP + WebSocket de LocalHost QR. No usa
 ## Preparación (una sola vez)
 
 1. En LocalHost QR crea/selecciona el proyecto donde alojarás el chat.
-2. Abre **Administrador SQL** y ejecuta el contenido de [schema.sql](./schema.sql).
+2. Abre **Administrador SQL** y ejecuta las cuatro sentencias de [schema.sql](./schema.sql) una por una (el editor actual ejecuta una sentencia por vez).
 3. En la configuración del proyecto activa WebSocket y configura la ruta `/ws`.
 4. Selecciona la carpeta `examples/chat` como carpeta web del proyecto.
 5. Inicia el servidor HTTP y WebSocket.
