@@ -56,6 +56,8 @@ Las rutas de registro e inicio de sesión se pueden llamar sin token API. Las co
 | GET | `/tables` | Lectura | Listar tablas de usuario |
 | GET | `/data/{tabla}` | Lectura | Leer hasta 100 registros |
 | POST | `/data/{tabla}` | Escritura | Insertar un registro JSON |
+| PATCH | `/data/{tabla}/{id}` | Escritura | Actualizar campos de un registro |
+| DELETE | `/data/{tabla}/{id}` | Escritura | Eliminar un registro por su ID |
 | GET | `/stats` | Lectura | Estadísticas de la base |
 | GET | `/storage` | Lectura | Listar archivos |
 | POST | `/storage` | Escritura | Subir archivo en base64 |
@@ -97,8 +99,25 @@ const inserted = await fetch(API + "/data/clientes", {
 
 Envía `{ name, mimeType, base64 }` a `POST /storage` con un token de escritura. El límite por archivo es 5 MB.
 
+### Actualizar y eliminar registros
+
+```js
+await fetch(API + "/data/clientes/12", {
+  method: "PATCH",
+  headers,
+  body: JSON.stringify({ nombre: "Nombre actualizado" })
+});
+
+await fetch(API + "/data/clientes/12", {
+  method: "DELETE",
+  headers
+});
+```
+
+El endpoint PATCH/DELETE presupone una columna primaria llamada `id`.
+
 ## Límites y seguridad actuales
-- El servidor es local y debe permanecer activo para que otros dispositivos accedan a los datos.
+- El panel muestra las conexiones WebSocket activas, las consultas, las peticiones API, los usuarios y el almacenamiento.\n- El servidor es local y debe permanecer activo para que otros dispositivos accedan a los datos.
 - El transporte HTTP actual no usa TLS. No uses estas credenciales en redes Wi-Fi públicas o no confiables.
 - El cuerpo máximo de una petición API es 8 MB; cada archivo almacenado admite hasta 5 MB.
 - El token administrador concede control completo de SQL. No se debe exponer a clientes no confiables.
