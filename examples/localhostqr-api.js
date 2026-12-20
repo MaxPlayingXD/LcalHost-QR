@@ -33,6 +33,14 @@ export function createLocalHostApi({ baseUrl, token }) {
       method: "POST",
       body: JSON.stringify(record),
     }),
+    update: (table, id, changes) => request(
+      `/data/${encodeURIComponent(table)}/${encodeURIComponent(id)}`,
+      { method: "PATCH", body: JSON.stringify(changes) }
+    ),
+    remove: (table, id) => request(
+      `/data/${encodeURIComponent(table)}/${encodeURIComponent(id)}`,
+      { method: "DELETE" }
+    ),
     stats: () => request("/stats"),
     files: () => request("/storage"),
     removeFile: (name) => request(`/storage/${encodeURIComponent(name)}`, {
