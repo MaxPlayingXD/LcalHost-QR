@@ -448,7 +448,7 @@ class WebServerService : Service() {
             "Content-Length: " + body.size + "\r\n" +
             "Connection: close\r\n" +
             "Access-Control-Allow-Origin: *\r\n" +
-            "Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS\r\n" +
+            "Access-Control-Allow-Methods: GET, POST, PATCH, DELETE, OPTIONS\r\n" +
             "Access-Control-Allow-Headers: Authorization, Content-Type\r\n" +
             "Cache-Control: no-store\r\n\r\n"
         output.write(header.toByteArray(Charsets.US_ASCII))
