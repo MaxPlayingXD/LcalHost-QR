@@ -97,7 +97,7 @@ class DatabaseActivity : Activity() {
         }
 
         content.addView(title("CONSULTAS SQL", 15f))
-        content.addView(label("Abre varias consultas, cambia entre ellas y ejecuta SQL real de SQLite."))
+        content.addView(label("Pega un script SQL completo: LocalHost QR separa las instrucciones y las ejecuta juntas en una transacción. También puedes ejecutar una sola consulta."))
         val tabScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         tabStrip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         tabScroll.addView(tabStrip)
@@ -123,7 +123,7 @@ class DatabaseActivity : Activity() {
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
         }
-        actions.addView(button("▶ Ejecutar") { executeSql() }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        actions.addView(button("▶ Ejecutar script") { executeSql() }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         actions.addView(button("Limpiar") { sqlEditor.setText("") }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         content.addView(actions)
         content.addView(button("Crear tabla guiada") { prepareCreateTable() })
