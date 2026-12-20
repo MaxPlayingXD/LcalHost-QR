@@ -188,7 +188,7 @@ class ProjectDatabase(context: Context, projectId: String) : SQLiteOpenHelper(
             val next = sql.getOrNull(index + 1)
 
             if (lineComment) {
-                if (char == '\\n') {
+                if (char == '\n') {
                     lineComment = false
                     current.append(char)
                 }
@@ -211,7 +211,7 @@ class ProjectDatabase(context: Context, projectId: String) : SQLiteOpenHelper(
                         continue
                     }
                     quote = null
-                } else if (char == '\\\\' && next != null) {
+                } else if (char == '\\' && next != null) {
                     current.append(next)
                     index += 2
                     continue
