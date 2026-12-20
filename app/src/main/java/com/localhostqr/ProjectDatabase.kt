@@ -118,7 +118,7 @@ class ProjectDatabase(context: Context, projectId: String) : SQLiteOpenHelper(
         require(statement.isNotEmpty()) { "Escribe una consulta SQL." }
         require(statement.length <= 20000) { "La consulta supera el límite de 20 000 caracteres." }
         val started = System.currentTimeMillis()
-        val firstWord = statement.substringBefore(Regex("\\s")).uppercase()
+        val firstWord = statement.trimStart().split(Regex("\\s+"), limit = 2).first().uppercase()
         val isQuery = firstWord == "SELECT" || firstWord == "PRAGMA" ||
             firstWord == "WITH" || firstWord == "EXPLAIN"
         val db = writableDatabase
@@ -373,10 +373,14 @@ class ProjectDatabase(context: Context, projectId: String) : SQLiteOpenHelper(
     }
 
     private fun incrementStat(db: SQLiteDatabase, key: String) {
-        db.execSQL(
-            "INSERT INTO _lh_stats(key,value) VALUES(?,1) ON CONFLICT(key) DO UPDATE SET value=value+1",
-            arrayOf(key)
-        )
+        val reset = ContentValues().apply { put("value", 0) }
+        val updated = db.update("_lh_stats", reset, "key=?", arrayOf(key))
+        if (updated == 0) {
+            val initial = ContentValues().apply { put("key", key); put("value", 1) }
+            db.insertWithOnConflict("_lh_stats", null, initial, SQLiteDatabase.CONFLICT_IGNORE)
+        } else {
+            db.execSQL("UPDATE _lh_stats SET value=value+1 WHERE key=?", arrayOf(key))
+        }
     }
 
     private fun statValue(key: String): Long = scalarLong(
