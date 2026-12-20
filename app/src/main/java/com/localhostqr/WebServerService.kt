@@ -37,6 +37,8 @@ class WebServerService : Service() {
         const val EXTRA_TREE_URI = "tree_uri"
         const val EXTRA_PORT = "port"
         const val EXTRA_HOSTNAME = "hostname"
+        const val EXTRA_WS_ENABLED = "ws_enabled"
+        const val EXTRA_WS_PATH = "ws_path"
         private const val CHANNEL = "localhost_qr_server"
         private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
         private const val MAX_WS_MESSAGE = 65536
@@ -50,6 +52,8 @@ class WebServerService : Service() {
     @Volatile private var rootUri: Uri? = null
     @Volatile private var port: Int = 8080
     @Volatile private var hostname: String = ""
+    @Volatile private var websocketEnabled: Boolean = true
+    @Volatile private var websocketPath: String = "/ws"
     @Volatile private var mdns: JmDNS? = null
     private var multicastLock: WifiManager.MulticastLock? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
@@ -77,6 +81,8 @@ class WebServerService : Service() {
                 rootUri = intent.getStringExtra(EXTRA_TREE_URI)?.let(Uri::parse)
                 port = intent.getIntExtra(EXTRA_PORT, 8080)
                 hostname = intent.getStringExtra(EXTRA_HOSTNAME)?.trim()?.lowercase()?.removeSuffix(".local") ?: ""
+                websocketEnabled = intent.getBooleanExtra(EXTRA_WS_ENABLED, true)
+                websocketPath = normalizeWebSocketPath(intent.getStringExtra(EXTRA_WS_PATH) ?: "/ws")
                 startForeground(77, notification("Servidor local activo en el puerto $port"))
                 startServer()
             }
@@ -174,7 +180,7 @@ class WebServerService : Service() {
                 if (colon > 0) headers[line.substring(0, colon).trim().lowercase()] = line.substring(colon + 1).trim()
             }
 
-            if (target.substringBefore("?") == "/ws" &&
+            if (websocketEnabled && target.substringBefore("?") == websocketPath &&
                 headers["upgrade"]?.equals("websocket", true) == true) {
                 handleWebSocket(socket, input, headers)
                 return
@@ -314,6 +320,11 @@ class WebServerService : Service() {
             output.write(payload)
             output.flush()
         }
+    }
+
+    private fun normalizeWebSocketPath(value: String): String {
+        val clean = value.trim().replace(Regex("[^a-zA-Z0-9/_-]"), "")
+        return ("/" + clean.trim('/')).take(80).ifBlank { "/ws" }
     }
 
     private fun readLine(input: BufferedInputStream): String? {
