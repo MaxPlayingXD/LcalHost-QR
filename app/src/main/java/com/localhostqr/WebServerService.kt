@@ -25,7 +25,9 @@ import java.net.URLDecoder
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.Collections
-import java.util.concurrent.Executors
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.jmdns.JmDNS
 import javax.jmdns.ServiceInfo
@@ -43,13 +45,19 @@ class WebServerService : Service() {
         const val EXTRA_PROJECT_ID = "project_id"
         private const val CHANNEL = "localhost_qr_server"
         private const val MAX_API_BODY_BYTES = 8 * 1024 * 1024
+        private const val MAX_HTTP_HEADERS_BYTES = 32 * 1024
+        private const val MAX_HTTP_HEADER_COUNT = 64
+        private const val HTTP_READ_TIMEOUT_MS = 15_000
         private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
         private const val MAX_WS_MESSAGE = 65536
     }
 
     private data class WsClient(val socket: Socket, val output: OutputStream)
     private val active = AtomicBoolean(false)
-    private val clients = Executors.newCachedThreadPool()
+    private val clients = ThreadPoolExecutor(
+        4, 24, 30L, TimeUnit.SECONDS, ArrayBlockingQueue(48),
+        ThreadPoolExecutor.AbortPolicy()
+    )
     private val wsClients = Collections.synchronizedSet(mutableSetOf<WsClient>())
     @Volatile private var server: ServerSocket? = null
     @Volatile private var rootUri: Uri? = null
@@ -120,7 +128,15 @@ class WebServerService : Service() {
                 if (hostname.isNotBlank()) publishMdns()
                 while (active.get()) {
                     val client = socket.accept()
-                    clients.execute { handle(client, tree) }
+                    try {
+                        clients.execute { handle(client, tree) }
+                    } catch (_: java.util.concurrent.RejectedExecutionException) {
+                        try {
+                            respond(client.getOutputStream(), 503, "Service Unavailable",
+                                "Servidor ocupado. Inténtalo de nuevo.".toByteArray(Charsets.UTF_8), "text/plain; charset=utf-8")
+                        } catch (_: Exception) {}
+                        try { client.close() } catch (_: Exception) {}
+                    }
                 }
             } catch (_: Exception) {
                 if (active.get()) {
@@ -176,19 +192,50 @@ class WebServerService : Service() {
 
     private fun handle(socket: Socket, treeUri: Uri) {
         try {
-            socket.soTimeout = 0
+            socket.soTimeout = HTTP_READ_TIMEOUT_MS
             val input = BufferedInputStream(socket.getInputStream())
             val request = readLine(input) ?: return
             val parts = request.split(" ")
-            if (parts.size < 2) return
+            if (parts.size != 3 || !(parts[2] == "HTTP/1.1" || parts[2] == "HTTP/1.0") ||
+                !parts[0].matches(Regex("[A-Z]{1,16}"))) {
+                respond(socket.getOutputStream(), 400, "Bad Request", byteArrayOf(), "text/plain")
+                return
+            }
             val method = parts[0]
             val target = parts[1]
+            if (!target.startsWith("/") || target.length > 8192) {
+                respond(socket.getOutputStream(), 400, "Bad Request", byteArrayOf(), "text/plain")
+                return
+            }
             val headers = linkedMapOf<String, String>()
+            var headerBytes = 0
+            var headerCount = 0
             while (true) {
-                val line = readLine(input) ?: break
+                val line = readLine(input) ?: throw java.io.EOFException("Cabeceras HTTP incompletas.")
+                headerBytes += line.length + 2
+                if (headerBytes > MAX_HTTP_HEADERS_BYTES || headerCount > MAX_HTTP_HEADER_COUNT) {
+                    respond(socket.getOutputStream(), 431, "Request Header Fields Too Large", byteArrayOf(), "text/plain")
+                    return
+                }
                 if (line.isEmpty()) break
                 val colon = line.indexOf(':')
-                if (colon > 0) headers[line.substring(0, colon).trim().lowercase()] = line.substring(colon + 1).trim()
+                if (colon <= 0) {
+                    respond(socket.getOutputStream(), 400, "Bad Request", byteArrayOf(), "text/plain")
+                    return
+                }
+                val key = line.substring(0, colon).trim().lowercase()
+                if (headers.containsKey(key)) {
+                    respond(socket.getOutputStream(), 400, "Bad Request", byteArrayOf(), "text/plain")
+                    return
+                }
+                headers[key] = line.substring(colon + 1).trim()
+                headerCount++
+            }
+            if (headers.containsKey("transfer-encoding")) {
+                respond(socket.getOutputStream(), 501, "Not Implemented",
+                    "Transfer-Encoding no está soportado; usa Content-Length.".toByteArray(Charsets.UTF_8),
+                    "text/plain; charset=utf-8")
+                return
             }
 
             if (websocketEnabled && target.substringBefore("?") == websocketPath &&
@@ -468,6 +515,11 @@ class WebServerService : Service() {
             if (db.sessionUser(sessionToken) == null) { socket.close(); return }
         }
         val key = headers["sec-websocket-key"] ?: run { socket.close(); return }
+        if (key.length > 128 || headers["sec-websocket-version"] != "13") {
+            socket.close()
+            return
+        }
+        socket.soTimeout = 0
         val accept = Base64.getEncoder().encodeToString(
             MessageDigest.getInstance("SHA-1").digest((key + WS_GUID).toByteArray(Charsets.US_ASCII))
         )
@@ -577,7 +629,10 @@ class WebServerService : Service() {
             val b = input.read()
             if (b == -1) return if (out.isEmpty()) null else out.toString()
             if (b == 10) break
-            if (b != 13 && out.length < 8192) out.append(b.toChar())
+            if (b != 13) {
+                if (out.length >= 8192) throw IllegalArgumentException("Línea HTTP demasiado larga.")
+                out.append(b.toChar())
+            }
         }
         return out.toString()
     }
