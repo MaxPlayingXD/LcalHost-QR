@@ -114,42 +114,150 @@ class ProjectDatabase(context: Context, projectId: String) : SQLiteOpenHelper(
     }
 
     fun runSql(sql: String): JSONObject {
-        val statement = sql.trim()
-        require(statement.isNotEmpty()) { "Escribe una consulta SQL." }
-        require(statement.length <= 20000) { "La consulta supera el límite de 20 000 caracteres." }
-        val started = System.currentTimeMillis()
-        val firstWord = statement.trimStart().split(Regex("\\s+"), limit = 2).first().uppercase()
-        val isQuery = firstWord == "SELECT" || firstWord == "PRAGMA" ||
-            firstWord == "WITH" || firstWord == "EXPLAIN"
+        require(sql.length <= 20000) { "El script supera el límite de 20 000 caracteres." }
+        val statements = splitSqlStatements(sql)
+        require(statements.isNotEmpty()) { "Escribe una consulta SQL." }
+        require(statements.size <= 200) { "El script supera el límite de 200 instrucciones." }
+
         val db = writableDatabase
-        val result = JSONObject()
-        if (isQuery) {
-            val columns = JSONArray()
-            val rows = JSONArray()
-            db.rawQuery(statement, null).use { cursor ->
-                for (column in cursor.columnNames) columns.put(column)
-                var count = 0
-                while (cursor.moveToNext() && count < 1000) {
-                    val row = JSONArray()
-                    for (i in 0 until cursor.columnCount) row.put(cursorValue(cursor, i))
-                    rows.put(row)
-                    count++
+        val started = System.currentTimeMillis()
+        var affectedRows = 0
+        var lastResult = JSONObject()
+        db.beginTransaction()
+        try {
+            statements.forEach { statement ->
+                val firstWord = statement.trimStart().split(Regex("\\s+"), limit = 2)
+                    .first().uppercase()
+                require(firstWord !in setOf("BEGIN", "COMMIT", "END", "ROLLBACK", "SAVEPOINT", "RELEASE")) {
+                    "No incluyas BEGIN/COMMIT/ROLLBACK: LocalHost QR ejecuta el script como una transacción segura."
                 }
-                result.put("columns", columns).put("rows", rows)
-                    .put("rowCount", count).put("truncated", count == 1000)
+                val isQuery = firstWord == "SELECT" || firstWord == "PRAGMA" ||
+                    firstWord == "WITH" || firstWord == "EXPLAIN"
+                val result = JSONObject()
+                if (isQuery) {
+                    val columns = JSONArray()
+                    val rows = JSONArray()
+                    db.rawQuery(statement, null).use { cursor ->
+                        for (column in cursor.columnNames) columns.put(column)
+                        var count = 0
+                        while (cursor.moveToNext() && count < 1000) {
+                            val row = JSONArray()
+                            for (i in 0 until cursor.columnCount) row.put(cursorValue(cursor, i))
+                            rows.put(row)
+                            count++
+                        }
+                        result.put("columns", columns).put("rows", rows)
+                            .put("rowCount", count).put("truncated", count == 1000)
+                    }
+                } else {
+                    db.execSQL(statement)
+                    val affected = db.rawQuery("SELECT changes()", null).use {
+                        if (it.moveToFirst()) it.getInt(0) else 0
+                    }
+                    affectedRows += affected
+                    result.put("affectedRows", affected)
+                }
+                incrementStat(db, "queries")
+                result.put("ok", true).put("isQuery", isQuery)
+                lastResult = result
             }
-            incrementStat(db, "queries")
-        } else {
-            db.execSQL(statement)
-            val affected = db.rawQuery("SELECT changes()", null).use {
-                if (it.moveToFirst()) it.getInt(0) else 0
-            }
-            result.put("affectedRows", affected)
-            incrementStat(db, "queries")
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
         }
-        result.put("ok", true).put("isQuery", isQuery)
+        lastResult.put("affectedRows", affectedRows)
+            .put("statementsExecuted", statements.size)
             .put("durationMs", System.currentTimeMillis() - started)
-        return result
+        return lastResult
+    }
+
+    /**
+     * Separates a SQL script without splitting semicolons inside quoted values,
+     * quoted identifiers, or SQL comments.
+     */
+    private fun splitSqlStatements(sql: String): List<String> {
+        val statements = mutableListOf<String>()
+        val current = StringBuilder()
+        var quote: Char? = null
+        var lineComment = false
+        var blockComment = false
+        var index = 0
+
+        while (index < sql.length) {
+            val char = sql[index]
+            val next = sql.getOrNull(index + 1)
+
+            if (lineComment) {
+                if (char == '\\n') {
+                    lineComment = false
+                    current.append(char)
+                }
+                index++
+                continue
+            }
+            if (blockComment) {
+                if (char == '*' && next == '/') {
+                    blockComment = false
+                    index += 2
+                } else index++
+                continue
+            }
+            if (quote != null) {
+                current.append(char)
+                if (char == quote) {
+                    if (next == quote) {
+                        current.append(next)
+                        index += 2
+                        continue
+                    }
+                    quote = null
+                } else if (char == '\\\\' && next != null) {
+                    current.append(next)
+                    index += 2
+                    continue
+                }
+                index++
+                continue
+            }
+
+            if (char == '-' && next == '-') {
+                lineComment = true
+                index += 2
+                continue
+            }
+            if (char == '/' && next == '*') {
+                blockComment = true
+                index += 2
+                continue
+            }
+            if (char == '\'' || char == '"' || char == '`') {
+                quote = char
+                current.append(char)
+                index++
+                continue
+            }
+            if (char == '[') {
+                quote = ']'
+                current.append(char)
+                index++
+                continue
+            }
+            if (char == ';') {
+                val statement = current.toString().trim()
+                if (statement.isNotEmpty()) statements.add(statement)
+                current.setLength(0)
+                index++
+                continue
+            }
+            current.append(char)
+            index++
+        }
+
+        require(!blockComment) { "Hay un comentario /* */ sin cerrar." }
+        require(quote == null) { "Hay una cadena o identificador SQL sin cerrar." }
+        val finalStatement = current.toString().trim()
+        if (finalStatement.isNotEmpty()) statements.add(finalStatement)
+        return statements
     }
 
     fun listTables(): JSONArray {
