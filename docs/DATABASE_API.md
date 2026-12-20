@@ -116,8 +116,21 @@ await fetch(API + "/data/clientes/12", {
 
 El endpoint PATCH/DELETE presupone una columna primaria llamada `id`.
 
+## WebSocket autenticado
+
+El endpoint WebSocket configurado en el proyecto requiere una sesión válida de ese mismo proyecto. Primero inicia sesión con `POST /auth/login` y usa el `sessionToken` recibido en la URL de conexión:
+
+```js
+const ws = new WebSocket(
+  `ws://IP_DEL_TELEFONO:PUERTO/ws?token=${encodeURIComponent(sessionToken)}`
+);
+```
+
+Cambia `/ws` por la ruta configurada en la app. Los mensajes de texto se retransmiten a los clientes conectados; el servidor limita cada mensaje a 64 KiB. El canal no cifra el tráfico.
+
 ## Límites y seguridad actuales
-- El panel muestra las conexiones WebSocket activas, las consultas, las peticiones API, los usuarios y el almacenamiento.\n- El servidor es local y debe permanecer activo para que otros dispositivos accedan a los datos.
+- El panel muestra las conexiones WebSocket activas, las consultas, las peticiones API, los usuarios y el almacenamiento.
+- El servidor es local y debe permanecer activo para que otros dispositivos accedan a los datos.
 - El transporte HTTP actual no usa TLS. No uses estas credenciales en redes Wi-Fi públicas o no confiables.
 - El cuerpo máximo de una petición API es 8 MB; cada archivo almacenado admite hasta 5 MB.
 - El token administrador concede control completo de SQL. No se debe exponer a clientes no confiables.
