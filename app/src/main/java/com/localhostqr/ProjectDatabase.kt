@@ -418,13 +418,14 @@ class ProjectDatabase(context: Context, projectId: String) : SQLiteOpenHelper(
     }
 
     private fun incrementStat(db: SQLiteDatabase, key: String) {
-        val reset = ContentValues().apply { put("value", 0) }
-        val updated = db.update("_lh_stats", reset, "key=?", arrayOf(key))
-        if (updated == 0) {
+        val exists = db.rawQuery("SELECT 1 FROM _lh_stats WHERE key=? LIMIT 1", arrayOf(key)).use {
+            it.moveToFirst()
+        }
+        if (exists) {
+            db.execSQL("UPDATE _lh_stats SET value=value+1 WHERE key=?", arrayOf(key))
+        } else {
             val initial = ContentValues().apply { put("key", key); put("value", 1) }
             db.insertWithOnConflict("_lh_stats", null, initial, SQLiteDatabase.CONFLICT_IGNORE)
-        } else {
-            db.execSQL("UPDATE _lh_stats SET value=value+1 WHERE key=?", arrayOf(key))
         }
     }
 
