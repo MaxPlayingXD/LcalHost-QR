@@ -35,6 +35,7 @@ class DatabaseActivity : Activity() {
     private lateinit var tokensText: TextView
     private lateinit var storageText: TextView
     private lateinit var sqlEditor: EditText
+    private lateinit var sqlResults: TextView
     private var adminToken = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -92,6 +93,8 @@ class DatabaseActivity : Activity() {
             gravity = android.view.Gravity.TOP or android.view.Gravity.START
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setTextColor(android.graphics.Color.rgb(15, 23, 42))
+            typeface = android.graphics.Typeface.MONOSPACE
+            textSize = 13f
             setPadding(14, 14, 14, 14)
             setBackgroundColor(android.graphics.Color.WHITE)
         }
@@ -99,6 +102,17 @@ class DatabaseActivity : Activity() {
         content.addView(button("▶ Ejecutar SQL") { executeSql() })
         content.addView(button("Crear tabla rápidamente") { prepareCreateTable() })
         content.addView(button("Vaciar editor") { sqlEditor.setText("") })
+        content.addView(title("Resultados", 16f))
+        sqlResults = TextView(this).apply {
+            text = "El resultado de cada consulta aparecerá aquí."
+            textSize = 12f
+            typeface = android.graphics.Typeface.MONOSPACE
+            setTextColor(android.graphics.Color.rgb(15, 23, 42))
+            setPadding(14, 14, 14, 14)
+            setBackgroundColor(android.graphics.Color.WHITE)
+            setTextIsSelectable(true)
+        }
+        content.addView(sqlResults, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         content.addView(divider())
         content.addView(title("Tablas y registros", 19f))
@@ -156,11 +170,41 @@ class DatabaseActivity : Activity() {
         val sql = sqlEditor.text.toString()
         try {
             val result = database.runSql(sql)
-            showJsonDialog("Resultado SQL", result)
+            sqlResults.text = formatSqlResult(result)
             refreshDashboard()
         } catch (error: Exception) {
-            showMessage("Error SQL", error.message ?: "No se pudo ejecutar la consulta.")
+            sqlResults.text = "ERROR SQL\n" + (error.message ?: "No se pudo ejecutar la consulta.")
+            toast("La consulta SQL falló.")
         }
+    }
+
+    private fun formatSqlResult(result: JSONObject): String {
+        if (!result.optBoolean("isQuery")) {
+            return "Consulta ejecutada correctamente.\nFilas afectadas: " +
+                result.optInt("affectedRows") + "\nTiempo: " + result.optLong("durationMs") + " ms"
+        }
+        val columns = result.optJSONArray("columns") ?: JSONArray()
+        val rows = result.optJSONArray("rows") ?: JSONArray()
+        if (columns.length() == 0) return "Consulta ejecutada. No hay columnas para mostrar."
+        val header = (0 until columns.length()).joinToString("  |  ") {
+            columns.optString(it).take(28)
+        }
+        val separator = "─".repeat(header.length.coerceAtMost(160))
+        val output = StringBuilder()
+        output.append(header).append("\n").append(separator).append("\n")
+        for (rowIndex in 0 until rows.length()) {
+            val row = rows.optJSONArray(rowIndex) ?: JSONArray()
+            val cells = (0 until columns.length()).joinToString("  |  ") { columnIndex ->
+                val value = row.opt(columnIndex)
+                val text = if (value == null || value == JSONObject.NULL) "NULL" else value.toString()
+                text.replace("\n", " ").take(28)
+            }
+            output.append(cells).append("\n")
+        }
+        output.append("\n").append(rows.length()).append(" filas · ")
+            .append(result.optLong("durationMs")).append(" ms")
+        if (result.optBoolean("truncated")) output.append(" · resultado limitado a 1 000 filas")
+        return output.toString()
     }
 
     private fun prepareCreateTable() {
