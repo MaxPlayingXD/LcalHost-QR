@@ -10,6 +10,14 @@ Android app to host a selected website folder over the local network, detect loc
 - Open a local preview and copy the URL.
 - Keep the server running with a foreground notification.
 
+## Local databases and HTTP API (1.4.0)
+- Every project can have its own private SQLite database stored on the phone.
+- Open **Database & API Manager** in the app for the SQL editor, table explorer, API tokens, storage manager, users and statistics.
+- The built-in HTTP API is available under `/__api/v1` on the project's local server.
+- Projects are isolated: each project has its own database and API tokens.
+- The API supports registration/login sessions, table reads/inserts, file storage and SQL access with the local administrator token.
+- See [Database and API guide](docs/DATABASE_API.md) and [JavaScript example](examples/localhostqr-api.js).
+
 ## Build
 Pushes to main and manual workflow runs build a debug APK. Download it from **Actions → Android APK → Artifacts**.
 
