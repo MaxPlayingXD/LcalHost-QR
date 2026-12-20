@@ -193,7 +193,7 @@ class WebServerService : Service() {
 
             if (websocketEnabled && target.substringBefore("?") == websocketPath &&
                 headers["upgrade"]?.equals("websocket", true) == true) {
-                handleWebSocket(socket, input, headers)
+                handleWebSocket(socket, input, headers, target)
                 return
             }
 
@@ -456,7 +456,17 @@ class WebServerService : Service() {
         output.flush()
     }
 
-    private fun handleWebSocket(socket: Socket, input: BufferedInputStream, headers: Map<String, String>) {
+    private fun handleWebSocket(socket: Socket, input: BufferedInputStream, headers: Map<String, String>, target: String) {
+        val query = target.substringAfter("?", "")
+        val params = query.split("&").mapNotNull {
+            val pair = it.split("=", limit = 2)
+            if (pair.size == 2) URLDecoder.decode(pair[0], "UTF-8") to URLDecoder.decode(pair[1], "UTF-8") else null
+        }.toMap()
+        if (params["auth"] == "1") {
+            val sessionToken = params["token"] ?: ""
+            val db = projectDatabase ?: ProjectDatabase(this, projectId).also { projectDatabase = it }
+            if (db.sessionUser(sessionToken) == null) { socket.close(); return }
+        }
         val key = headers["sec-websocket-key"] ?: run { socket.close(); return }
         val accept = Base64.getEncoder().encodeToString(
             MessageDigest.getInstance("SHA-1").digest((key + WS_GUID).toByteArray(Charsets.US_ASCII))
