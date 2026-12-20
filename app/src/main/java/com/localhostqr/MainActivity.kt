@@ -119,7 +119,7 @@ class MainActivity : Activity() {
         content.addView(label("Ruta del endpoint WebSocket"))
         websocketPathInput = edit("/ws", "/ws"); content.addView(websocketPathInput)
         content.addView(label("WebSocket permite comunicación bidireccional en tiempo real: chats, paneles en vivo, juegos multijugador, notificaciones y sincronización. No necesita Supabase ni servicios externos."))
-        content.addView(label("Endpoint: ws://IP:PUERTO/ruta. El servidor retransmite mensajes de texto a los clientes conectados; no guarda historial ni crea cuentas."))
+        content.addView(label("Endpoint: ws://IP:PUERTO/ruta?token=SESSION_TOKEN. Requiere una sesión válida del proyecto; el servidor retransmite mensajes de texto a los clientes conectados y no guarda historial."))
         content.addView(title("Base de datos local", 19f))
         content.addView(label("Una base SQLite independiente por proyecto, con editor SQL, API HTTP, usuarios, sesiones, archivos, permisos y estadísticas."))
         content.addView(button("ABRIR ADMINISTRADOR SQL Y API") { openDatabaseManager() })
