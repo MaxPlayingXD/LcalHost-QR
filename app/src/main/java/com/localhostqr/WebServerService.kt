@@ -213,7 +213,8 @@ class WebServerService : Service() {
             while (true) {
                 val line = readLine(input) ?: throw java.io.EOFException("Cabeceras HTTP incompletas.")
                 headerBytes += line.length + 2
-                if (headerBytes > MAX_HTTP_HEADERS_BYTES || headerCount > MAX_HTTP_HEADER_COUNT) {
+                if (headerBytes > MAX_HTTP_HEADERS_BYTES ||
+                    (line.isNotEmpty() && headerCount >= MAX_HTTP_HEADER_COUNT)) {
                     respond(socket.getOutputStream(), 431, "Request Header Fields Too Large", byteArrayOf(), "text/plain")
                     return
                 }
@@ -249,15 +250,25 @@ class WebServerService : Service() {
                 writeApiResponse(socket, 204, "No Content", byteArrayOf(), "application/json")
                 return
             }
-            val contentLength = headers["content-length"]?.toIntOrNull() ?: 0
-            if (contentLength < 0 || contentLength > MAX_API_BODY_BYTES) {
+            val rawContentLength = headers["content-length"]
+            val contentLength = rawContentLength?.toIntOrNull()
+            if (rawContentLength != null && (contentLength == null || contentLength < 0)) {
+                respond(socket.getOutputStream(), 400, "Bad Request", byteArrayOf(), "text/plain")
+                return
+            }
+            if (headers.containsKey("content-length") && contentLength == null) {
+                respond(socket.getOutputStream(), 400, "Bad Request", byteArrayOf(), "text/plain")
+                return
+            }
+            val bodyLength = contentLength ?: 0
+            if (bodyLength > MAX_API_BODY_BYTES) {
                 writeApiResponse(socket, 413, "Payload Too Large",
                     JSONObject().put("ok", false).put("error", "El cuerpo supera el límite de 8 MB.").toString().toByteArray(Charsets.UTF_8),
                     "application/json")
                 return
             }
             val requestBody = if (method == "POST" || method == "PUT" || method == "PATCH" || method == "DELETE")
-                readRequestBody(input, contentLength) else byteArrayOf()
+                readRequestBody(input, bodyLength) else byteArrayOf()
 
             if (decodedPath.startsWith("/__api/v1")) {
                 handleApiRequest(socket, method, decodedPath, headers, requestBody)
@@ -551,7 +562,7 @@ class WebServerService : Service() {
                         length = (length shl 8) or b.toLong()
                     }
                 }
-                if (length > MAX_WS_MESSAGE) {
+                if ((first and 0x70) != 0 || !masked || length > MAX_WS_MESSAGE) {
                     writeWsFrame(output, 8, byteArrayOf(3, 0xF1.toByte()))
                     break
                 }
