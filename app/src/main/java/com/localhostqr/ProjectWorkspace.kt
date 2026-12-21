@@ -23,9 +23,31 @@ object ProjectWorkspace {
         val base = File(context.filesDir, "workspaces").canonicalFile
         val destination = File(base, safeSegment(projectId)).canonicalFile
         if (!destination.path.startsWith(base.path + File.separator)) throw SecurityException("Ruta no válida.")
-        if (!destination.exists() && !destination.mkdirs()) throw IllegalStateException("No se pudo crear el espacio de trabajo.")
+        if (!base.exists() && !base.mkdirs()) throw IllegalStateException("No se pudo crear el directorio de proyectos.")
+
+        // Import into a clean staging directory first. A failed import never destroys
+        // the last known-good workspace, and deleted source files do not linger.
+        val staging = File(base, ".${destination.name}.importing")
+        val backup = File(base, ".${destination.name}.previous")
+        staging.deleteRecursively()
+        backup.deleteRecursively()
+        if (!staging.mkdirs()) throw IllegalStateException("No se pudo preparar la importación.")
         val totals = longArrayOf(0L, 0L)
-        copyDirectory(context, source, destination, 0, totals)
+        try {
+            copyDirectory(context, source, staging, 0, totals)
+            if (destination.exists() && !destination.renameTo(backup)) {
+                throw IllegalStateException("No se pudo respaldar el espacio de trabajo anterior.")
+            }
+            if (!staging.renameTo(destination)) {
+                if (backup.exists()) backup.renameTo(destination)
+                throw IllegalStateException("No se pudo activar el nuevo espacio de trabajo.")
+            }
+            backup.deleteRecursively()
+        } catch (error: Exception) {
+            staging.deleteRecursively()
+            if (!destination.exists() && backup.exists()) backup.renameTo(destination)
+            throw error
+        }
         return WorkspaceResult(destination, totals[0].toInt(), totals[1])
     }
 
