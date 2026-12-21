@@ -210,6 +210,14 @@ class ProjectRuntimeService : Service() {
         port: Int
     ): List<String> {
         require(entry.isNotBlank()) { "No se encontró un punto de entrada para ejecutar el proyecto." }
+        if (runtimeId == "node" && args.size >= 2 && args[0] == "__npm_script__") {
+            return listOf(
+                EmbeddedRuntime.nodeBinary(this).absolutePath,
+                EmbeddedRuntime.nodeNpm(this).absolutePath,
+                "run",
+                args[1]
+            )
+        }
         val entryFile = File(projectDir, entry).canonicalFile
         require(entryFile.path.startsWith(projectDir.canonicalPath + File.separator) && entryFile.isFile) {
             "El punto de entrada del proyecto no existe o está fuera de la carpeta importada: $entry"
@@ -222,7 +230,10 @@ class ProjectRuntimeService : Service() {
                 args.forEach { add(it.replace("{PORT}", port.toString())) }
             }
             "python" -> {
-                if (framework.equals("Flask", true) || framework.equals("FastAPI", true)) {
+                if (framework.equals("Django", true)) {
+                    listOf(EmbeddedRuntime.pythonBinary(this).absolutePath, entryFile.absolutePath) +
+                        args.map { it.replace("{PORT}", port.toString()) }
+                } else if (framework.equals("Flask", true) || framework.equals("FastAPI", true)) {
                     val runner = File(projectDir, ".localhostqr_runner.py")
                     runner.writeText(
                         "import importlib.util, sys, os\n" +
