@@ -12,7 +12,7 @@ val embeddedAssets = embeddedRuntimeRoot.map { it.dir("assets") }
 
 android {
     namespace = "com.localhostqr"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.localhostqr"
