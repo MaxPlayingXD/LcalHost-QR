@@ -81,6 +81,18 @@ object ProjectDetector {
                     requiresNpm = !nodeModulesPresent
                 )
 
+                val scripts = packageJson.optJSONObject("scripts")
+                val packageScript = when {
+                    scripts?.has("dev") == true -> "dev"
+                    scripts?.has("start") == true -> "start"
+                    else -> null
+                }
+                if (packageScript != null) return ProjectAnalysis(
+                    "node", "Node.js · npm run $packageScript", "package.json",
+                    listOf("__npm_script__", packageScript),
+                    "Se ejecutará el script '$packageScript' declarado en package.json."
+                )
+
                 val main = packageJson.optString("main").takeIf { it.isNotBlank() }
                     ?: listOf("server.js", "index.js", "app.js", "main.js")
                         .firstOrNull { candidate -> names.contains(candidate) }
@@ -103,16 +115,23 @@ object ProjectDetector {
         }
 
         val pythonFiles = files.keys.filter { it.lowercase().endsWith(".py") }
+        val hasDjangoManager = names.contains("manage.py")
         val requirements = files.entries.firstOrNull {
             it.key.equals("requirements.txt", true) || it.key.equals("pyproject.toml", true)
         }?.value?.let { readText(context, it, MAX_MANIFEST_BYTES) }.orEmpty().lowercase()
 
-        if (pythonFiles.isNotEmpty() || requirements.contains("flask") || requirements.contains("fastapi")) {
+        if (pythonFiles.isNotEmpty() || requirements.contains("flask") || requirements.contains("fastapi") ||
+            requirements.contains("django") || hasDjangoManager) {
             val entry = listOf("app.py", "main.py", "server.py", "run.py")
                 .firstOrNull { candidate -> names.contains(candidate) }
                 ?: pythonFiles.firstOrNull()
                 ?: ""
             return when {
+                requirements.contains("django") || hasDjangoManager -> ProjectAnalysis(
+                    "python", "Django", "manage.py",
+                    listOf("runserver", "0.0.0.0:{PORT}"),
+                    "Proyecto Django detectado. Se iniciará el servidor de desarrollo accesible por la red."
+                )
                 requirements.contains("fastapi") -> ProjectAnalysis(
                     "python", "FastAPI", entry,
                     summary = "FastAPI detectado. Se iniciará mediante Uvicorn usando la aplicación app o application del módulo.",
@@ -121,7 +140,7 @@ object ProjectDetector {
                 )
                 requirements.contains("flask") -> ProjectAnalysis(
                     "python", "Flask", entry,
-                    summary = "Aplicación Flask detectada. LocalHost QR intentará localizar app/application y servirla con Waitress."
+                    summary = "Aplicación Flask detectada. Se iniciará con el servidor WSGI de desarrollo de Flask."
                 )
                 else -> ProjectAnalysis(
                     "python", "Python", entry,
