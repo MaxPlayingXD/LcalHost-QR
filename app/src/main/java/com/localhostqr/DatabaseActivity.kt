@@ -61,18 +61,18 @@ class DatabaseActivity : Activity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(android.graphics.Color.rgb(15, 23, 42))
+            setBackgroundColor(LhrTheme.BACKGROUND)
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(18, 16, 18, 12)
-            setBackgroundColor(android.graphics.Color.rgb(15, 23, 42))
+            background = LhrTheme.panel(this@DatabaseActivity, raised = true)
         }
         header.addView(title("LocalHost SQL Studio", 25f).apply {
-            setTextColor(android.graphics.Color.WHITE)
+            setTextColor(LhrTheme.TEXT)
         })
         header.addView(label(projectName + " · SQLite local").apply {
-            setTextColor(android.graphics.Color.rgb(203, 213, 225))
+            setTextColor(LhrTheme.MUTED)
         })
         header.addView(button("← Volver al servidor") { finish() })
         root.addView(header)
@@ -80,10 +80,10 @@ class DatabaseActivity : Activity() {
         val dashboard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(16, 8, 16, 8)
-            setBackgroundColor(android.graphics.Color.rgb(30, 41, 59))
+            setBackgroundColor(LhrTheme.SURFACE)
         }
         statsText = label("Calculando estadísticas…").apply {
-            setTextColor(android.graphics.Color.WHITE)
+            setTextColor(LhrTheme.TEXT)
         }
         dashboard.addView(statsText)
         dashboard.addView(button("Actualizar estadísticas") { refreshDashboard() })
@@ -93,7 +93,7 @@ class DatabaseActivity : Activity() {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(16, 12, 16, 24)
-            setBackgroundColor(android.graphics.Color.rgb(248, 250, 252))
+            setBackgroundColor(LhrTheme.BACKGROUND)
         }
 
         content.addView(title("CONSULTAS SQL", 15f))
@@ -111,8 +111,8 @@ class DatabaseActivity : Activity() {
             maxLines = 18
             gravity = android.view.Gravity.TOP or android.view.Gravity.START
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            setTextColor(android.graphics.Color.rgb(226, 232, 240))
-            setHintTextColor(android.graphics.Color.rgb(148, 163, 184))
+            setTextColor(LhrTheme.TEXT)
+            setHintTextColor(LhrTheme.MUTED)
             typeface = android.graphics.Typeface.MONOSPACE
             textSize = 13f
             setPadding(14, 14, 14, 14)
@@ -256,8 +256,8 @@ class DatabaseActivity : Activity() {
                 text = value
                 textSize = 12f
                 typeface = if (header) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.MONOSPACE
-                setTextColor(if (header) android.graphics.Color.WHITE else android.graphics.Color.rgb(30, 41, 59))
-                setBackgroundColor(if (header) android.graphics.Color.rgb(51, 65, 85) else android.graphics.Color.WHITE)
+                setTextColor(if (header) LhrTheme.BACKGROUND else LhrTheme.TEXT)
+                setBackgroundColor(if (header) LhrTheme.ACCENT else LhrTheme.SURFACE)
                 setPadding(12, 10, 12, 10)
                 setOnClickListener { onClick?.invoke() }
             }
@@ -570,25 +570,28 @@ class DatabaseActivity : Activity() {
 
     private fun title(value: String, size: Float) = TextView(this).apply {
         text = value; textSize = size
-        setTextColor(android.graphics.Color.rgb(15, 23, 42))
+        setTextColor(LhrTheme.TEXT)
         setTypeface(null, android.graphics.Typeface.BOLD)
-        setPadding(0, 18, 0, 5)
+        setPadding(0, 18, 0, 6)
     }
 
     private fun label(value: String) = TextView(this).apply {
         text = value; textSize = 14f
-        setTextColor(android.graphics.Color.rgb(51, 65, 85))
+        setTextColor(LhrTheme.MUTED)
         setPadding(0, 8, 0, 7)
     }
 
     private fun divider() = TextView(this).apply {
         text = "────────────────────────────────"
-        setTextColor(android.graphics.Color.rgb(203, 213, 225))
+        setTextColor(LhrTheme.BORDER)
         setPadding(0, 12, 0, 4)
     }
 
     private fun button(value: String, action: () -> Unit) = Button(this).apply {
-        text = value; isAllCaps = false; setOnClickListener { action() }
+        text = value
+        LhrTheme.styleButton(this@DatabaseActivity, this,
+            primary = value.contains("Ejecutar", true) || value.contains("Crear", true))
+        setOnClickListener { action() }
     }
 
     private fun formatBytes(bytes: Long): String = when {
