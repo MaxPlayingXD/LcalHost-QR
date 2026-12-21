@@ -79,19 +79,19 @@ class ProjectRuntimeActivity : Activity() {
     }
 
     private fun buildUi() {
-        window.statusBarColor = android.graphics.Color.rgb(15, 23, 42)
-        window.navigationBarColor = android.graphics.Color.rgb(15, 23, 42)
+        window.statusBarColor = LhrTheme.BACKGROUND
+        window.navigationBarColor = LhrTheme.BACKGROUND
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(android.graphics.Color.rgb(248, 250, 252))
+            setBackgroundColor(LhrTheme.BACKGROUND)
         }
         val scroll = ScrollView(this)
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(16), dp(18), dp(28))
         }
-        content.addView(text("Administrador de proyectos V2", 25f, true))
-        content.addView(text(projectName + " · ejecución local", 14f, false))
+        content.addView(text("Administrador de proyectos", 25f, true))
+        content.addView(text("V2.01 · " + projectName + " · ejecución local", 14f, false))
         content.addView(section("Carpeta del proyecto"))
         folderLabel = text("Ninguna carpeta seleccionada", 13f, false)
         content.addView(folderLabel)
@@ -132,8 +132,9 @@ class ProjectRuntimeActivity : Activity() {
         content.addView(button("Actualizar consola") { refreshConsole() })
         consoleLabel = text("Los mensajes del proceso aparecerán aquí.", 12f, false).apply {
             setTextIsSelectable(true)
-            setBackgroundColor(android.graphics.Color.WHITE)
-            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = LhrTheme.panel(this@ProjectRuntimeActivity, raised = true)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            typeface = android.graphics.Typeface.MONOSPACE
         }
         content.addView(consoleLabel)
 
@@ -421,21 +422,23 @@ class ProjectRuntimeActivity : Activity() {
             .setView(web).setPositiveButton("Cerrar", null).show()
     }
 
-    private fun section(value: String) = text(value, 18f, true).apply {
-        setPadding(0, dp(16), 0, dp(6))
+    private fun section(value: String) = text(value.uppercase(), 13f, true).apply {
+        setTextColor(LhrTheme.ACCENT)
+        setPadding(0, dp(22), 0, dp(8))
     }
 
     private fun text(value: String, size: Float, bold: Boolean) = TextView(this).apply {
         text = value
         textSize = size
-        setTextColor(android.graphics.Color.rgb(30, 41, 59))
+        setTextColor(if (bold) LhrTheme.TEXT else LhrTheme.MUTED)
         if (bold) setTypeface(null, android.graphics.Typeface.BOLD)
-        setPadding(0, dp(5), 0, dp(5))
+        setPadding(0, dp(4), 0, dp(5))
     }
 
     private fun button(value: String, action: () -> Unit) = Button(this).apply {
         text = value
-        isAllCaps = false
+        LhrTheme.styleButton(this@ProjectRuntimeActivity, this,
+            primary = value.startsWith("INICIAR") || value.contains("Importar", true))
         setOnClickListener { action() }
     }
 
