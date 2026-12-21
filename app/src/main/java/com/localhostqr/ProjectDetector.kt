@@ -53,7 +53,7 @@ object ProjectDetector {
                 if (next) return ProjectAnalysis(
                     "node", "Next.js", "node_modules/next/dist/bin/next",
                     listOf("dev", "--hostname", "0.0.0.0", "--port", "{PORT}"),
-                    "Aplicación Next.js detectada. Se ejecutará en modo desarrollo con servidor Node.js.",
+                    "Aplicación Next.js detectada. En Android se preparará Babel como alternativa y Webpack cuando la versión use Turbopack.",
                     requiresNpm = !nodeModulesPresent
                 )
                 if (vite && react) return ProjectAnalysis(
@@ -134,9 +134,9 @@ object ProjectDetector {
                 )
                 requirements.contains("fastapi") -> ProjectAnalysis(
                     "python", "FastAPI", entry,
-                    summary = "FastAPI detectado. Se iniciará mediante Uvicorn usando la aplicación app o application del módulo.",
-                    supported = entry.isNotBlank(),
-                    warning = if (entry.isBlank()) "No se encontró un módulo Python de entrada." else "Uvicorn se incluirá automáticamente al instalar dependencias."
+                    summary = "FastAPI detectado.",
+                    supported = false,
+                    warning = "FastAPI suele necesitar pydantic-core, una extensión nativa que este CPython estático no puede cargar desde el almacenamiento del proyecto. Usa Flask/Django o dependencias Python puras compatibles con Android."
                 )
                 requirements.contains("flask") -> ProjectAnalysis(
                     "python", "Flask", entry,

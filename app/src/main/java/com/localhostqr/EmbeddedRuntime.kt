@@ -79,6 +79,7 @@ object EmbeddedRuntime {
                 env["npm_config_update_notifier"] = "false"
                 env["npm_config_audit"] = "false"
                 env["npm_config_fund"] = "false"
+                env["npm_config_script_shell"] = "/system/bin/sh"
                 env["NODE_OPTIONS"] = "--max-old-space-size=768"
             }
             "python" -> {

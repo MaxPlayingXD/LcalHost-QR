@@ -95,6 +95,7 @@ class ProjectRuntimeService : Service() {
                             return@Thread
                         }
 
+                        prepareFrameworkCompatibility(projectDir, runtimeId, framework, projectId)
                         ProcessStateStore.markStarting(this, projectId, runtimeId, port)
                         val command = buildStartCommand(projectDir, runtimeId, framework, entry, args, port)
                         RuntimeLogStore.append(this, projectId, "Ejecutando: " + command.joinToString(" "))
@@ -201,6 +202,36 @@ class ProjectRuntimeService : Service() {
         }
     }
 
+    private fun prepareFrameworkCompatibility(
+        projectDir: File,
+        runtimeId: String,
+        framework: String,
+        projectId: String
+    ) {
+        if (runtimeId != "node" || framework != "Next.js") return
+        val babelRc = File(projectDir, ".babelrc")
+        val babelConfig = File(projectDir, "babel.config.js")
+        val babelJsonConfig = File(projectDir, "babel.config.json")
+        if (!babelRc.exists() && !babelConfig.exists() && !babelJsonConfig.exists()) {
+            babelRc.writeText(
+                """{"presets":["next/babel"]}""",
+                Charsets.UTF_8
+            )
+            RuntimeLogStore.append(this, projectId,
+                "Next.js: se añadió .babelrc con next/babel para evitar depender del binario SWC nativo de Linux.")
+        }
+
+        val nextManifest = File(projectDir, "node_modules/next/package.json")
+        val major = runCatching {
+            val version = org.json.JSONObject(nextManifest.readText(Charsets.UTF_8)).optString("version")
+            version.substringBefore('.').toInt()
+        }.getOrDefault(0)
+        if (major >= 16) {
+            RuntimeLogStore.append(this, projectId,
+                "Next.js $major: se forzará Webpack porque Turbopack no dispone de bindings nativos Android.")
+        }
+    }
+
     private fun buildStartCommand(
         projectDir: File,
         runtimeId: String,
@@ -227,6 +258,14 @@ class ProjectRuntimeService : Service() {
                 add(EmbeddedRuntime.nodeBinary(this@ProjectRuntimeService).absolutePath)
                 if (entryFile.extension.equals("ts", true)) add("--experimental-strip-types")
                 add(entryFile.absolutePath)
+                if (framework == "Next.js") {
+                    val nextManifest = File(projectDir, "node_modules/next/package.json")
+                    val major = runCatching {
+                        org.json.JSONObject(nextManifest.readText(Charsets.UTF_8))
+                            .optString("version").substringBefore('.').toInt()
+                    }.getOrDefault(0)
+                    if (major >= 16) add("--webpack")
+                }
                 args.forEach { add(it.replace("{PORT}", port.toString())) }
             }
             "python" -> {
