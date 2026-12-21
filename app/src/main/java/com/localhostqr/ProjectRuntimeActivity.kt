@@ -90,8 +90,10 @@ class ProjectRuntimeActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(16), dp(18), dp(28))
         }
+        val navigationButton = button("☰  Menú de navegación") { showNavigationMenu() }
+        content.addView(navigationButton)
         content.addView(text("Administrador de proyectos", 25f, true))
-        content.addView(text("V2.01 · " + projectName + " · ejecución local", 14f, false))
+        content.addView(text("V2.02 · " + projectName + " · ejecución local", 14f, false))
         content.addView(section("Carpeta del proyecto"))
         folderLabel = text("Ninguna carpeta seleccionada", 13f, false)
         content.addView(folderLabel)
@@ -129,6 +131,11 @@ class ProjectRuntimeActivity : Activity() {
         content.addView(button("Abrir proyecto en vista previa") { openPreview() })
 
         content.addView(section("Consola del proyecto"))
+        content.addView(button("Abrir terminal interactiva") {
+            startActivity(Intent(this, TerminalActivity::class.java).putExtra(
+                EXTRA_PROJECT_ID, projectId
+            ))
+        })
         content.addView(button("Actualizar consola") { refreshConsole() })
         consoleLabel = text("Los mensajes del proceso aparecerán aquí.", 12f, false).apply {
             setTextIsSelectable(true)
@@ -141,6 +148,21 @@ class ProjectRuntimeActivity : Activity() {
         scroll.addView(content)
         root.addView(scroll, LinearLayout.LayoutParams(-1, -1))
         setContentView(root)
+    }
+
+    private fun showNavigationMenu() {
+        val anchor = findViewById<LinearLayout>(android.R.id.content).getChildAt(0) as? LinearLayout
+        val menu = android.widget.PopupMenu(this, anchor ?: return)
+        menu.menu.add("Inicio · Hosting").setOnMenuItemClickListener {
+            startActivity(Intent(this, MainActivity::class.java)); finish(); true
+        }
+        menu.menu.add("Terminal interactiva").setOnMenuItemClickListener {
+            startActivity(Intent(this, TerminalActivity::class.java).putExtra(EXTRA_PROJECT_ID, projectId)); true
+        }
+        menu.menu.add("Centro de desarrolladores").setOnMenuItemClickListener {
+            startActivity(Intent(this, DeveloperCenterActivity::class.java)); true
+        }
+        menu.show()
     }
 
     private fun analyse() {
