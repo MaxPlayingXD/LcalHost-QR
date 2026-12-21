@@ -79,7 +79,7 @@ class ProjectRuntimeService : Service() {
                         val installingOnly = commandIntent.action == ACTION_INSTALL
 
                         ProcessStateStore.markInstalling(this, projectId, runtimeId, port)
-                        val installExit = installDependencies(projectDir, projectId, runtimeId, force = installingOnly)
+                        val installExit = installDependencies(projectDir, projectId, runtimeId, framework, force = installingOnly)
                         if (stopRequested) {
                             ProcessStateStore.markStopped(this, projectId, runtimeId, port, "Operación cancelada.")
                             return@Thread
@@ -140,7 +140,7 @@ class ProjectRuntimeService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun installDependencies(projectDir: File, projectId: String, runtimeId: String, force: Boolean): Int {
+    private fun installDependencies(projectDir: File, projectId: String, runtimeId: String, framework: String, force: Boolean): Int {
         return when (runtimeId) {
             "node" -> {
                 if (!File(projectDir, "package.json").isFile) {
@@ -152,10 +152,20 @@ class ProjectRuntimeService : Service() {
                 } else {
                     val node = EmbeddedRuntime.nodeBinary(this).absolutePath
                     val npm = EmbeddedRuntime.nodeNpm(this).absolutePath
-                    runLoggedCommand(
-                        listOf(node, npm, "install", "--no-audit", "--no-fund"),
-                        projectDir, projectId, runtimeId, "npm install"
-                    )
+                    val corepack = EmbeddedRuntime.nodeCorepack(this).absolutePath
+                    when {
+                        File(projectDir, "pnpm-lock.yaml").isFile ->
+                            runLoggedCommand(listOf(node, corepack, "pnpm", "install"),
+                                projectDir, projectId, runtimeId, "corepack pnpm install")
+                        File(projectDir, "yarn.lock").isFile ->
+                            runLoggedCommand(listOf(node, corepack, "yarn", "install"),
+                                projectDir, projectId, runtimeId, "corepack yarn install")
+                        else ->
+                            runLoggedCommand(
+                                listOf(node, npm, "install", "--no-audit", "--no-fund"),
+                                projectDir, projectId, runtimeId, "npm install"
+                            )
+                    }
                 }
             }
             "python" -> {
@@ -176,12 +186,12 @@ class ProjectRuntimeService : Service() {
                     )
                     if (ensure != 0) ensure else {
                         val packages = File(projectDir, ".python-packages").apply { mkdirs() }
-                        val args = if (requirements.isFile) {
-                            listOf(python, "-m", "pip", "install", "--disable-pip-version-check",
-                                "--no-input", "--target", packages.absolutePath, "-r", requirements.absolutePath)
-                        } else {
-                            listOf(python, "-m", "pip", "install", "--disable-pip-version-check",
-                                "--no-input", "--target", packages.absolutePath, projectDir.absolutePath)
+                        val args = buildList {
+                            addAll(listOf(python, "-m", "pip", "install", "--disable-pip-version-check",
+                                "--no-input", "--target", packages.absolutePath))
+                            if (requirements.isFile) addAll(listOf("-r", requirements.absolutePath))
+                            else add(projectDir.absolutePath)
+                            if (framework.equals("FastAPI", true)) add("uvicorn")
                         }
                         runLoggedCommand(args, projectDir, projectId, runtimeId, "pip install", env)
                     }
@@ -207,6 +217,7 @@ class ProjectRuntimeService : Service() {
         return when (runtimeId) {
             "node" -> buildList {
                 add(EmbeddedRuntime.nodeBinary(this@ProjectRuntimeService).absolutePath)
+                if (entryFile.extension.equals("ts", true)) add("--experimental-strip-types")
                 add(entryFile.absolutePath)
                 args.forEach { add(it.replace("{PORT}", port.toString())) }
             }
