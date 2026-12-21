@@ -131,8 +131,13 @@ class ProjectRuntimeService : Service() {
                         }
                     } catch (error: Exception) {
                         val message = error.message ?: error.javaClass.simpleName
-                        RuntimeLogStore.append(this, projectId, "ERROR: $message")
-                        ProcessStateStore.markFailed(this, projectId, runtimeId, port, message)
+                        if (stopRequested) {
+                            RuntimeLogStore.append(this, projectId, "Operación detenida por el usuario.")
+                            ProcessStateStore.markStopped(this, projectId, runtimeId, port, "Operación cancelada.")
+                        } else {
+                            RuntimeLogStore.append(this, projectId, "ERROR: $message")
+                            ProcessStateStore.markFailed(this, projectId, runtimeId, port, message)
+                        }
                     } finally {
                         activeProcess = null
                         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -191,7 +196,7 @@ class ProjectRuntimeService : Service() {
                                 projectDir, projectId, runtimeId, "corepack yarn install")
                         else ->
                             runLoggedCommand(
-                                listOf(node, npm, "install", "--no-audit", "--no-fund"),
+                                listOf(node, npm, "install", "--no-audit", "--no-fund", "--fetch-retries=2", "--fetch-timeout=120000"),
                                 projectDir, projectId, runtimeId, "npm install"
                             )
                     }
@@ -209,21 +214,17 @@ class ProjectRuntimeService : Service() {
                 } else {
                     val python = EmbeddedRuntime.pythonBinary(this).absolutePath
                     val env = EmbeddedRuntime.processEnvironment(this, runtimeId, projectDir, 0)
-                    val ensure = runLoggedCommand(
-                        listOf(python, "-m", "ensurepip", "--upgrade"),
-                        projectDir, projectId, runtimeId, "ensurepip", env
-                    )
-                    if (ensure != 0) ensure else {
-                        val packages = File(projectDir, ".python-packages").apply { mkdirs() }
-                        val args = buildList {
-                            addAll(listOf(python, "-m", "pip", "install", "--disable-pip-version-check",
-                                "--no-input", "--target", packages.absolutePath))
-                            if (requirements.isFile) addAll(listOf("-r", requirements.absolutePath))
-                            else add(projectDir.absolutePath)
-                            if (framework.equals("FastAPI", true)) add("uvicorn")
-                        }
-                        runLoggedCommand(args, projectDir, projectId, runtimeId, "pip install", env)
+                    // pip and ensurepip are already bundled in the embedded CPython runtime.
+                    // Only accept wheels: Android cannot compile arbitrary Linux C/Rust extensions.
+                    val packages = File(projectDir, ".python-packages").apply { mkdirs() }
+                    val args = buildList {
+                        addAll(listOf(python, "-m", "pip", "install", "--disable-pip-version-check",
+                            "--no-input", "--only-binary=:all:", "--target", packages.absolutePath))
+                        if (requirements.isFile) addAll(listOf("-r", requirements.absolutePath))
+                        else add(projectDir.absolutePath)
+                        if (framework.equals("FastAPI", true)) add("uvicorn")
                     }
+                    runLoggedCommand(args, projectDir, projectId, runtimeId, "pip install (solo wheels compatibles)", env)
                 }
             }
             else -> 1
@@ -339,12 +340,37 @@ class ProjectRuntimeService : Service() {
         builder.environment().putAll(extraEnv)
         val child = builder.start()
         activeProcess = child
-        child.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
-            lines.forEach { RuntimeLogStore.append(this, projectId, it) }
+        var interruptedByStop = false
+        try {
+            child.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    RuntimeLogStore.append(this, projectId, line)
+                }
+            }
+        } catch (error: java.io.IOException) {
+            if (!stopRequested) throw error
+            interruptedByStop = true
+        } finally {
+            if (activeProcess === child) activeProcess = null
         }
-        val exit = child.waitFor()
-        activeProcess = null
+        val exit = runCatching { child.waitFor() }.getOrDefault(130)
+        if (stopRequested || interruptedByStop) {
+            RuntimeLogStore.append(this, projectId, "$label cancelado.")
+            return 130
+        }
         RuntimeLogStore.append(this, projectId, "$label terminó con código $exit.")
+        if (exit != 0 && runtimeId == "node" &&
+            (File(projectDir, "node_modules/esbuild/install.js").isFile ||
+             File(projectDir, "node_modules/@esbuild").isDirectory)
+        ) {
+            RuntimeLogStore.append(this, projectId,
+                "Aviso: este proyecto utiliza esbuild. Comprueba que exista un binario esbuild compatible con Android ARM64; los binarios Linux/Windows/macOS no funcionan en Android.")
+        }
+        if (exit != 0 && runtimeId == "python") {
+            RuntimeLogStore.append(this, projectId,
+                "Aviso: pip solo instala wheels compatibles. Si una dependencia exige compilar extensiones nativas de Linux, necesitará una versión compatible con Android.")
+        }
         return exit
     }
 
