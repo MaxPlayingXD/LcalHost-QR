@@ -43,7 +43,7 @@ object EmbeddedRuntime {
             "python" -> {
                 val target = pythonHome(context)
                 val marker = File(target, ".lhr-runtime-installed")
-                if (!marker.isFile || !File(target, "Lib").isDirectory) {
+                if (!marker.isFile || !File(target, "lib/python3.14/os.py").isFile) {
                     copyAssetTree(context, PYTHON_ASSET_ROOT, target)
                     marker.writeText("3.14.10")
                 }

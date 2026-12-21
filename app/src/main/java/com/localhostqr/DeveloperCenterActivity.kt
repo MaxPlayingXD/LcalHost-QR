@@ -70,7 +70,7 @@ class DeveloperCenterActivity : Activity() {
         addSection("Runtimes instalados")
         RuntimeCatalog.scan(this).forEach { addRuntimeCard(it) }
         content.addView(text(
-            "Motores incluidos en la APK ARM64: Node.js 26.13.0 + npm/Corepack y CPython 3.14.10 + biblioteca estándar/pip. La disponibilidad se comprueba en el almacenamiento nativo. Los proyectos se importan al espacio privado y se ejecutan en un servicio en primer plano. No se requiere Termux.",
+            "Motores incluidos en la APK ARM64: Node.js 26.13.0 + npm/Corepack y CPython 3.14.10 + biblioteca estándar/pip. Ejecuta servidores desde el administrador de proyectos, consulta la consola y comparte la URL/QR local. No se requiere Termux. Algunos paquetes nativos de Node/Python requieren binarios Android compatibles y no pueden compilarse en el teléfono.",
             12f, false, muted
         ))
 
