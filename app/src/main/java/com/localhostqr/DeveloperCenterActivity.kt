@@ -9,6 +9,7 @@ import android.os.Process
 import android.os.StatFs
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.TextView
 import org.json.JSONArray
@@ -54,10 +55,20 @@ class DeveloperCenterActivity : Activity() {
 
     private fun render() {
         content.removeAllViews()
+        val navigationButton = actionButton("☰  Menú de navegación") { }
+        navigationButton.setOnClickListener { showNavigationMenu(navigationButton) }
+        content.addView(navigationButton)
         content.addView(text("LocalHost QR", 27f, true, foreground))
-        content.addView(text("V2.01 · Developer Center", 14f, true, LhrTheme.ACCENT))
+        content.addView(text("V2.02 · Centro de desarrolladores", 14f, true, LhrTheme.ACCENT))
         content.addView(text("Tu entorno de desarrollo local, organizado en un solo panel.", 14f, false, muted))
         content.addView(actionButton("Actualizar información") { render() })
+        content.addView(actionButton("Abrir terminal interactiva") {
+            val prefs = getSharedPreferences(MainActivity.PREFERENCES_NAME, MODE_PRIVATE)
+            startActivity(Intent(this, TerminalActivity::class.java).putExtra(
+                ProjectRuntimeActivity.EXTRA_PROJECT_ID,
+                prefs.getString("selected_project", "default") ?: "default"
+            ))
+        })
         content.addView(actionButton("Administrar proyectos · runtimes y consola") {
             startActivity(Intent(this, MainActivity::class.java))
             finish()
@@ -94,6 +105,46 @@ class DeveloperCenterActivity : Activity() {
         })
     }
 
+    private fun showNavigationMenu(anchor: Button) {
+        val menu = PopupMenu(this, anchor)
+        menu.menu.add("Inicio · Hosting").setOnMenuItemClickListener {
+            startActivity(Intent(this, MainActivity::class.java)); finish(); true
+        }
+        menu.menu.add("Terminal interactiva").setOnMenuItemClickListener {
+            val prefs = getSharedPreferences(MainActivity.PREFERENCES_NAME, MODE_PRIVATE)
+            startActivity(Intent(this, TerminalActivity::class.java).putExtra(
+                ProjectRuntimeActivity.EXTRA_PROJECT_ID,
+                prefs.getString("selected_project", "default") ?: "default"
+            )); true
+        }
+        menu.menu.add("Proyectos y archivos").setOnMenuItemClickListener {
+            startActivity(Intent(this, MainActivity::class.java)); finish(); true
+        }
+        menu.menu.add("SQL Studio").setOnMenuItemClickListener {
+            val prefs = getSharedPreferences(MainActivity.PREFERENCES_NAME, MODE_PRIVATE)
+            val raw = prefs.getString("projects_v2", "[]") ?: "[]"
+            val projects = runCatching { JSONArray(raw) }.getOrDefault(JSONArray())
+            val selected = prefs.getString("selected_project", "") ?: ""
+            var name = "Proyecto"
+            var port = 8080
+            for (i in 0 until projects.length()) {
+                val item = projects.optJSONObject(i) ?: continue
+                if (item.optString("id") == selected) {
+                    name = item.optString("name", name)
+                    port = item.optInt("port", port)
+                    break
+                }
+            }
+            startActivity(Intent(this, DatabaseActivity::class.java).apply {
+                putExtra(DatabaseActivity.EXTRA_PROJECT_ID, selected.ifBlank { "default" })
+                putExtra(DatabaseActivity.EXTRA_PROJECT_NAME, name)
+                putExtra(DatabaseActivity.EXTRA_PORT, port)
+                putExtra(DatabaseActivity.EXTRA_API_BASE, "")
+            }); true
+        }
+        menu.show()
+    }
+
     private fun checkForRuntimeUpdates(force: Boolean) {
         if (checkingUpdates || !::updateStatus.isInitialized) return
         checkingUpdates = true
@@ -111,7 +162,15 @@ class DeveloperCenterActivity : Activity() {
         val stat = StatFs(filesDir.absolutePath)
         val totalStorage = stat.totalBytes
         val availableStorage = stat.availableBytes
+        val processMemoryKb = runCatching {
+            manager.getProcessMemoryInfo(intArrayOf(Process.myPid())).firstOrNull()?.totalPss ?: 0
+        }.getOrDefault(0)
+        val cpuLoad = runCatching {
+            File("/proc/loadavg").readText(Charsets.UTF_8).trim().split(Regex("\\s+")).take(3).joinToString(" / ")
+        }.getOrDefault("No disponible")
         val body = "RAM disponible: ${formatBytes(memory.availMem)} de ${formatBytes(memory.totalMem)}" +
+            "\nMemoria usada por LocalHost QR: ${formatBytes(processMemoryKb * 1024L)}" +
+            "\nCarga CPU (1/5/15 min): $cpuLoad" +
             "\nAlmacenamiento disponible: ${formatBytes(availableStorage)} de ${formatBytes(totalStorage)}" +
             "\nArquitectura: ${android.os.Build.SUPPORTED_ABIS.firstOrNull() ?: "desconocida"}" +
             "\nAndroid: ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})"
