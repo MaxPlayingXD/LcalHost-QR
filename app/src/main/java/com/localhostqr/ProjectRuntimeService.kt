@@ -209,7 +209,7 @@ class ProjectRuntimeService : Service() {
                                 projectDir, projectId, runtimeId, "corepack yarn install", runId)
                         else ->
                             runLoggedCommand(
-                                listOf(node, npm, "install", "--no-audit", "--no-fund", "--fetch-retries=2", "--fetch-timeout=120000"),
+                                listOf(node, npm, "install", "--no-audit", "--no-fund", "--fetch-retries=2", "--fetch-timeout=120000", "--include=optional", "--maxsockets=4"),
                                 projectDir, projectId, runtimeId, "npm install", runId
                             )
                     }
