@@ -164,9 +164,9 @@ val prepareEmbeddedRuntimes by tasks.registering {
         )
         // Restore generated Sigstore protobuf files omitted from the embedded npm tree.
         val sigstoreArchive = downloadPinnedSha512(
-            "https://registry.npmjs.org/@sigstore/protobuf-specs/-/protobuf-specs-0.5.1.tgz",
-            "protobuf-specs-0.5.1.tgz",
-            "/ScWUhhoFasJsSRGTVBwId1loQjjnjAfE4djL6ZhrXRpNCmPTnUKF5Jokd58ILseOMjzET3UrMOtJPS9sYeI0g=="
+            "https://registry.npmjs.org/@sigstore/protobuf-specs/-/protobuf-specs-0.5.2.tgz",
+            "protobuf-specs-0.5.2.tgz",
+            "SQqvFMt4V78fdjcDdYX6HbiVSOR4QK3ZgwCa2KOsopAgPIHy1rU5UDUmzLl02r5oyyaYcYHR1hpwDRk/yUe+Mw=="
         )
 
         val nodeExtracted = extract(nodeArchive, "node")
@@ -190,14 +190,25 @@ val prepareEmbeddedRuntimes by tasks.registering {
 
         val sigstoreExtracted = extract(sigstoreArchive, "sigstore-protobuf-specs")
         val sigstorePackage = File(sigstoreExtracted, "package")
-        check(File(sigstorePackage, "package.json").readText().contains("\"version\": \"0.5.1\"")) {
+        check(File(sigstorePackage, "package.json").readText().contains("\"version\": \"0.5.2\"")) {
             "Unexpected @sigstore/protobuf-specs package version"
         }
         val sigstoreTarget = File(nodeTools, "npm/node_modules/@sigstore/protobuf-specs")
         project.delete(sigstoreTarget)
         copyTree(sigstorePackage, sigstoreTarget)
-        check(File(sigstoreTarget, "dist/__generated__/envelope.js").isFile) {
-            "npm is missing @sigstore/protobuf-specs/dist/__generated__/envelope.js"
+        listOf(
+            "envelope.js",
+            "events.js",
+            "sigstore_bundle.js",
+            "sigstore_common.js",
+            "sigstore_rekor.js",
+            "sigstore_trustroot.js",
+            "sigstore_verification.js",
+            "sigstore_monitor.js"
+        ).forEach { generatedFile ->
+            check(File(sigstoreTarget, "dist/__generated__/$generatedFile").isFile) {
+                "npm is missing @sigstore/protobuf-specs generated file: $generatedFile"
+            }
         }
 
         val pythonStdlib = pythonExtracted.walkTopDown().firstOrNull {
