@@ -5,6 +5,10 @@ on:
     branches: [ "main", "v2.0-foundation", "v2.0-stable-candidate" ]
   workflow_dispatch:
 
+concurrency:
+  group: localhostqr-android-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
