@@ -135,8 +135,11 @@ class MainActivity : Activity() {
         }
         val scroll = ScrollView(this)
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val navigationButton = button("☰  Menú de navegación") { }
+        navigationButton.setOnClickListener { showNavigationMenu(navigationButton) }
+        content.addView(navigationButton)
         content.addView(title("LocalHost QR", 28f))
-        content.addView(label("V2.01 · Panel de desarrollo local"))
+        content.addView(label("V2.02 · Panel de desarrollo local"))
         content.addView(label("Tus webs, proyectos y servidores locales en un solo lugar."))
         content.addView(button("Abrir Developer Center · LocalHost QR 2.0") {
             startActivity(Intent(this, DeveloperCenterActivity::class.java))
@@ -302,6 +305,27 @@ class MainActivity : Activity() {
             putExtra(ProjectRuntimeActivity.EXTRA_TREE_URI, project.folder)
             putExtra(ProjectRuntimeActivity.EXTRA_PORT, project.port)
         })
+    }
+
+    private fun showNavigationMenu(anchor: Button) {
+        val menu = android.widget.PopupMenu(this, anchor)
+        menu.menu.add("Inicio · Hosting").setOnMenuItemClickListener { true }
+        menu.menu.add("Centro de desarrolladores").setOnMenuItemClickListener {
+            startActivity(Intent(this, DeveloperCenterActivity::class.java)); true
+        }
+        menu.menu.add("Terminal interactiva").setOnMenuItemClickListener {
+            val project = current
+            startActivity(Intent(this, TerminalActivity::class.java).apply {
+                putExtra(ProjectRuntimeActivity.EXTRA_PROJECT_ID, project?.id ?: "default")
+            }); true
+        }
+        menu.menu.add("Administrador de proyectos").setOnMenuItemClickListener {
+            openRuntimeManager(); true
+        }
+        menu.menu.add("SQL Studio y bases de datos").setOnMenuItemClickListener {
+            openDatabaseManager(); true
+        }
+        menu.show()
     }
 
     private fun openDatabaseManager() {
