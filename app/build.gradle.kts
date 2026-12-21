@@ -50,7 +50,12 @@ android {
                 "**/libnode_cli.so",
                 "**/libpython_cli.so",
                 "**/libnode.so",
-                "**/libc++_shared.so"
+                "**/libc++_shared.so",
+                "**/libnpm.so",
+                "**/libnpx.so",
+                "**/libcorepack.so",
+                "**/libpip.so",
+                "**/libpip3.so"
             )
         }
     }
