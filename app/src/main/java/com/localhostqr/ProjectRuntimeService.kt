@@ -30,6 +30,7 @@ class ProjectRuntimeService : Service() {
     }
 
     @Volatile private var activeProcess: Process? = null
+    @Volatile private var activePid: Int = 0
     @Volatile private var stopRequested = false
     @Volatile private var activeProjectId = ""
 
@@ -107,7 +108,8 @@ class ProjectRuntimeService : Service() {
                         )
                         val child = builder.start()
                         activeProcess = child
-                        ProcessStateStore.markRunning(this, projectId, runtimeId, port, child.pid().toInt())
+                        activePid = findRuntimePid(projectDir, runtimeId)
+                        ProcessStateStore.markRunning(this, projectId, runtimeId, port, activePid)
                         getSystemService(NotificationManager::class.java)?.notify(
                             NOTIFICATION_ID, notification("Proyecto activo · puerto $port")
                         )
@@ -116,6 +118,7 @@ class ProjectRuntimeService : Service() {
                         }
                         val exitCode = child.waitFor()
                         activeProcess = null
+                        activePid = 0
                         if (stopRequested) {
                             ProcessStateStore.markStopped(this, projectId, runtimeId, port, "Servidor detenido.")
                         } else if (exitCode == 0) {
@@ -139,6 +142,31 @@ class ProjectRuntimeService : Service() {
             }
         }
         return START_NOT_STICKY
+    }
+
+    private fun findRuntimePid(projectDir: File, runtimeId: String): Int {
+        val executableName = if (runtimeId == "node") "libnode_cli.so" else "libpython_cli.so"
+        val expectedWorkingDirectory = projectDir.canonicalPath
+        repeat(20) {
+            val procEntries = File("/proc").listFiles().orEmpty()
+            for (entry in procEntries) {
+                if (!entry.isDirectory || !entry.name.matches(Regex("[0-9]+"))) continue
+                val commandLine = runCatching {
+                    File(entry, "cmdline").readBytes().toString(Charsets.UTF_8).replace('\u0000', ' ')
+                }.getOrDefault("")
+                if (!commandLine.contains(executableName)) continue
+                val workingDirectory = runCatching { File(entry, "cwd").canonicalPath }.getOrNull()
+                if (workingDirectory == expectedWorkingDirectory) {
+                    return entry.name.toIntOrNull() ?: 0
+                }
+            }
+            try { Thread.sleep(50) } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return 0
+            }
+        }
+        RuntimeLogStore.append(this, activeProjectId, "Aviso: no se pudo consultar el PID del runtime; el control por servicio sigue activo.")
+        return 0
     }
 
     private fun installDependencies(projectDir: File, projectId: String, runtimeId: String, framework: String, force: Boolean): Int {
@@ -331,13 +359,19 @@ class ProjectRuntimeService : Service() {
     }
 
     private fun stopActiveProcess() {
-        val current = activeProcess ?: return
-        runCatching { current.destroy() }
-        try {
-            if (!current.waitFor(2, TimeUnit.SECONDS)) current.destroyForcibly()
-        } catch (_: Exception) {
-            runCatching { current.destroyForcibly() }
+        val current = activeProcess
+        if (current != null) {
+            runCatching { current.destroy() }
+            try {
+                if (!current.waitFor(2, TimeUnit.SECONDS)) current.destroyForcibly()
+            } catch (_: Exception) {
+                runCatching { current.destroyForcibly() }
+            }
         }
+        if (activePid > 0) {
+            runCatching { android.os.Process.killProcess(activePid) }
+        }
+        activePid = 0
         activeProcess = null
     }
 
