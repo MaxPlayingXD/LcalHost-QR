@@ -74,6 +74,9 @@ class TerminalActivity : Activity() {
             env["PATH"] = "${File(home, "bin").absolutePath}:$nativeDir:/system/bin:/system/xbin"
             runtimeEnvironment = env
             runOnUiThread {
+                terminalReady = true
+                commandInput.isEnabled = true
+                commandInput.hint = "Escribe un comando…"
                 append("Terminal listo.")
                 messages.forEach { append(it) }
                 pathLabel.text = workingDirectory?.absolutePath ?: workspace.absolutePath
