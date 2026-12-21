@@ -255,7 +255,7 @@ val prepareEmbeddedRuntimes by tasks.registering {
             "\"$entryPath\":\"$sha\""
         }
         File(updateDir, "runtime-update-manifest.json").writeText(
-            "{\"version\":\"2.0.1-npm.1\",\"asset\":\"node-npm-delta.zip\",\"sha256\":\"$zipSha256\",\"files\":{$fileHashes}}"
+            "{\"version\":\"2.0.1-npm.2\",\"asset\":\"node-npm-delta.zip\",\"sha256\":\"$zipSha256\",\"files\":{$fileHashes}}"
         )
 
         println("Embedded runtimes staged: Node.js 26.13.0 + npm (Sigstore repaired); CPython 3.14.10 + pip (arm64-v8a).")
