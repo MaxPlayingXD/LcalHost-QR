@@ -32,12 +32,13 @@ object EmbeddedRuntime {
             "node" -> {
                 val target = File(context.filesDir, "embedded/node")
                 val marker = File(target, ".lhr-runtime-installed")
-                if (!marker.isFile || !nodeNpm(context).isFile || !nodeCorepack(context).isFile ||
+                if (!marker.isFile || marker.readText() != "26.13.0-npmfix2" ||
+                    !nodeNpm(context).isFile || !nodeCorepack(context).isFile ||
                     !nodeSigstoreEnvelope(context).isFile
                 ) {
                     target.deleteRecursively()
                     copyAssetTree(context, NODE_ASSET_ROOT, target)
-                    marker.writeText("26.13.0-npmfix1")
+                    marker.writeText("26.13.0-npmfix2")
                 }
                 require(nodeBinary(context).isFile) { "El ejecutable Node.js no está empaquetado." }
                 require(nodeNpm(context).isFile) { "El paquete npm no está disponible." }
