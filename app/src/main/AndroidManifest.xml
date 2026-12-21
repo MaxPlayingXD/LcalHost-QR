@@ -13,6 +13,9 @@
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="true">
         <activity
+            android:name=".ProjectRuntimeActivity"
+            android:exported="false" />
+        <activity
             android:name=".DeveloperCenterActivity"
             android:exported="false" />
         <activity
@@ -28,6 +31,10 @@
         </activity>
         <service
             android:name=".WebServerService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <service
+            android:name=".ProjectRuntimeService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
     </application>
