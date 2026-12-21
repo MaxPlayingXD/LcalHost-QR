@@ -56,6 +56,9 @@ class MainActivity : Activity() {
         buildUi()
         refreshProjectList()
         detectAddresses()
+        RuntimeUpdateManager.checkAndInstall(this, force = false) { message ->
+            if (message.startsWith("Motores actualizados")) toast(message)
+        }
     }
 
     override fun onResume() {
