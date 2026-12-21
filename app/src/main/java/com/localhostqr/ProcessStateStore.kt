@@ -30,6 +30,9 @@ object ProcessStateStore {
     fun markStarting(context: Context, projectId: String, runtimeId: String, port: Int) =
         write(context, projectId, runtimeId, "STARTING", port, 0, 0L, "")
 
+    fun markInstalling(context: Context, projectId: String, runtimeId: String, port: Int) =
+        write(context, projectId, runtimeId, "INSTALLING", port, 0, 0L, "")
+
     fun markRunning(context: Context, projectId: String, port: Int, pid: Int) =
         write(context, projectId, "static", "RUNNING", port, pid, System.currentTimeMillis(), "")
 
@@ -75,7 +78,7 @@ object ProcessStateStore {
         val commandLine = File("/proc/${state.pid}/cmdline")
         if (!commandLine.exists()) return false
         val name = runCatching { commandLine.readBytes().toString(Charsets.UTF_8) }.getOrDefault("")
-        return name.contains(context.packageName)
+        return name.isNotBlank()
     }
 
     private fun write(
