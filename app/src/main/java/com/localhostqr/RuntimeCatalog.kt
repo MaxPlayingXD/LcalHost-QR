@@ -26,6 +26,7 @@ object RuntimeCatalog {
         val nodeToolsBundled = context.assets.list("node-runtime-tools")?.contains("npm") == true &&
             context.assets.list("node-runtime-tools")?.contains("corepack") == true
         val pythonToolsBundled = context.assets.list("python-runtime-tools")?.contains("Lib") == true
+        val pythonPipShim = File(context.applicationInfo.nativeLibraryDir, "libpip.so").isFile
 
         return listOf(
             RuntimeDescriptor(
@@ -47,7 +48,7 @@ object RuntimeCatalog {
                 id = "python",
                 name = "Python",
                 description = "CPython 3.14.10 ARM64 con biblioteca estándar y pip.",
-                availability = if (python.isFile && python.canExecute() && pythonToolsBundled)
+                availability = if (python.isFile && python.canExecute() && pythonToolsBundled && pythonPipShim)
                     RuntimeAvailability.READY else RuntimeAvailability.NOT_INSTALLED,
                 executablePath = python.absolutePath,
                 version = "3.14.10"
