@@ -17,6 +17,7 @@ import com.google.zxing.qrcode.QRCodeWriter
 import java.io.File
 import java.net.Inet4Address
 import java.net.NetworkInterface
+import org.json.JSONArray
 
 class ProjectRuntimeActivity : Activity() {
     companion object {
@@ -192,8 +193,23 @@ class ProjectRuntimeActivity : Activity() {
             val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
             contentResolver.takePersistableUriPermission(uri, flags)
             treeUri = uri
+            persistProjectFolder(uri)
             refreshFolderLabel()
             analyse()
+        }
+    }
+
+    private fun persistProjectFolder(uri: Uri) {
+        val prefs = getSharedPreferences(MainActivity.PREFERENCES_NAME, MODE_PRIVATE)
+        val projects = runCatching { JSONArray(prefs.getString("projects_v2", "[]") ?: "[]") }
+            .getOrDefault(JSONArray())
+        for (i in 0 until projects.length()) {
+            val item = projects.optJSONObject(i) ?: continue
+            if (item.optString("id") == projectId) {
+                item.put("folder", uri.toString())
+                prefs.edit().putString("projects_v2", projects.toString()).apply()
+                return
+            }
         }
     }
 
