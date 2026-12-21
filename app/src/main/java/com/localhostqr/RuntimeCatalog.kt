@@ -25,7 +25,7 @@ object RuntimeCatalog {
         val cppRuntime = File(context.applicationInfo.nativeLibraryDir, "libc++_shared.so")
         val nodeToolsBundled = context.assets.list("node-runtime-tools")?.contains("npm") == true &&
             context.assets.list("node-runtime-tools")?.contains("corepack") == true
-        val pythonToolsBundled = context.assets.list("python-runtime-tools")?.contains("Lib") == true
+        val pythonToolsBundled = context.assets.list("python-runtime-tools")?.contains("lib") == true
         val pythonPipShim = File(context.applicationInfo.nativeLibraryDir, "libpip.so").isFile
 
         return listOf(
