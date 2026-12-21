@@ -58,6 +58,15 @@ class MainActivity : Activity() {
         detectAddresses()
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::projectSpinner.isInitialized) {
+            projects.clear()
+            loadProjects()
+            refreshProjectList()
+        }
+    }
+
     /**
      * Move projects/configuration from Activity.getPreferences() to the shared
      * app preference file used by Developer Center. Existing installations keep
