@@ -68,6 +68,8 @@ class DatabaseActivity : Activity() {
             setPadding(18, 16, 18, 12)
             background = LhrTheme.panel(this@DatabaseActivity, raised = true)
         }
+        val navigationButton = button("☰  Menú de navegación") { showNavigationMenu() }
+        header.addView(navigationButton)
         header.addView(title("LocalHost SQL Studio", 25f).apply {
             setTextColor(LhrTheme.TEXT)
         })
@@ -287,6 +289,27 @@ class DatabaseActivity : Activity() {
         }
         resultsContainer.addView(horizontal)
         resultsContainer.addView(label(rows.length().toString() + " filas · toca una celda para ver o copiar su valor."))
+    }
+
+    private fun showNavigationMenu() {
+        val anchor = findViewById<LinearLayout>(android.R.id.content).getChildAt(0) as? LinearLayout
+        val button = anchor?.getChildAt(0) as? Button ?: return
+        val menu = android.widget.PopupMenu(this, button)
+        menu.menu.add("Inicio · Hosting").setOnMenuItemClickListener {
+            startActivity(Intent(this, MainActivity::class.java)); finish(); true
+        }
+        menu.menu.add("Centro de desarrolladores").setOnMenuItemClickListener {
+            startActivity(Intent(this, DeveloperCenterActivity::class.java)); finish(); true
+        }
+        menu.menu.add("Terminal interactiva").setOnMenuItemClickListener {
+            startActivity(Intent(this, TerminalActivity::class.java).putExtra(
+                ProjectRuntimeActivity.EXTRA_PROJECT_ID, projectId
+            )); true
+        }
+        menu.menu.add("Volver al administrador de proyectos").setOnMenuItemClickListener {
+            startActivity(Intent(this, MainActivity::class.java)); finish(); true
+        }
+        menu.show()
     }
 
     private fun refreshDashboard() {
