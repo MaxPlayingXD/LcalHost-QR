@@ -23,6 +23,9 @@ object RuntimeCatalog {
         val node = EmbeddedRuntime.nodeBinary(context)
         val python = EmbeddedRuntime.pythonBinary(context)
         val cppRuntime = File(context.applicationInfo.nativeLibraryDir, "libc++_shared.so")
+        val nodeToolsBundled = context.assets.list("node-runtime-tools")?.contains("npm") == true &&
+            context.assets.list("node-runtime-tools")?.contains("corepack") == true
+        val pythonToolsBundled = context.assets.list("python-runtime-tools")?.contains("Lib") == true
 
         return listOf(
             RuntimeDescriptor(
@@ -35,7 +38,7 @@ object RuntimeCatalog {
                 id = "node",
                 name = "Node.js",
                 description = "Node.js 26.13.0 ARM64 con npm incluido en la APK.",
-                availability = if (node.isFile && node.canExecute() && cppRuntime.isFile)
+                availability = if (node.isFile && node.canExecute() && cppRuntime.isFile && nodeToolsBundled)
                     RuntimeAvailability.READY else RuntimeAvailability.NOT_INSTALLED,
                 executablePath = node.absolutePath,
                 version = "26.13.0"
@@ -44,7 +47,7 @@ object RuntimeCatalog {
                 id = "python",
                 name = "Python",
                 description = "CPython 3.14.10 ARM64 con biblioteca estándar y pip.",
-                availability = if (python.isFile && python.canExecute())
+                availability = if (python.isFile && python.canExecute() && pythonToolsBundled)
                     RuntimeAvailability.READY else RuntimeAvailability.NOT_INSTALLED,
                 executablePath = python.absolutePath,
                 version = "3.14.10"
