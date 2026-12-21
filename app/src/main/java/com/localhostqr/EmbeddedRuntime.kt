@@ -32,13 +32,26 @@ object EmbeddedRuntime {
             "node" -> {
                 val target = File(context.filesDir, "embedded/node")
                 val marker = File(target, ".lhr-runtime-installed")
-                if (!marker.isFile || marker.readText() != "26.13.0-npmfix2" ||
+                if (!marker.isFile || marker.readText() != "26.13.0-npmfix3" ||
                     !nodeNpm(context).isFile || !nodeCorepack(context).isFile ||
                     !nodeSigstoreEnvelope(context).isFile
                 ) {
                     target.deleteRecursively()
                     copyAssetTree(context, NODE_ASSET_ROOT, target)
-                    marker.writeText("26.13.0-npmfix2")
+
+                    val generatedAssets = File(target, "sigstore-generated")
+                    val generatedTarget = File(
+                        target,
+                        "npm/node_modules/@sigstore/protobuf-specs/dist/__generated__"
+                    )
+                    require(generatedAssets.isDirectory) {
+                        "No se empaquetaron los módulos generados de Sigstore."
+                    }
+                    generatedTarget.deleteRecursively()
+                    generatedAssets.copyRecursively(generatedTarget, overwrite = true)
+                    generatedAssets.deleteRecursively()
+
+                    marker.writeText("26.13.0-npmfix3")
                 }
                 require(nodeBinary(context).isFile) { "El ejecutable Node.js no está empaquetado." }
                 require(nodeNpm(context).isFile) { "El paquete npm no está disponible." }
