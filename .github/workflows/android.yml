@@ -27,9 +27,9 @@ jobs:
 
       - name: Install Gradle
         run: |
-          wget -q https://services.gradle.org/distributions/gradle-8.9-bin.zip
-          unzip -q gradle-8.9-bin.zip
-          echo "$GITHUB_WORKSPACE/gradle-8.9/bin" >> "$GITHUB_PATH"
+          wget -q https://services.gradle.org/distributions/gradle-8.13-bin.zip
+          unzip -q gradle-8.13-bin.zip
+          echo "$GITHUB_WORKSPACE/gradle-8.13/bin" >> "$GITHUB_PATH"
 
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
