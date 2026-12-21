@@ -1,5 +1,8 @@
 import java.net.URL
 import java.security.MessageDigest
+import java.util.Base64
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 plugins {
     id("com.android.application")
@@ -18,8 +21,8 @@ android {
         applicationId = "com.localhostqr"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "2.0.0"
+        versionCode = 9
+        versionName = "2.0.1"
         ndk {
             // The bundled Node/Python command-line runtimes are AArch64 only.
             abiFilters += listOf("arm64-v8a")
@@ -110,6 +113,24 @@ val prepareEmbeddedRuntimes by tasks.registering {
             return target
         }
 
+        fun downloadPinnedSha512(url: String, filename: String, expectedSha512Base64: String): File {
+            val target = File(downloadDir, filename)
+            if (!target.exists()) {
+                val connection = URL(url).openConnection()
+                connection.connectTimeout = 30_000
+                connection.readTimeout = 180_000
+                connection.setRequestProperty("User-Agent", "LocalHost-QR-Android-Build")
+                connection.getInputStream().use { input ->
+                    target.outputStream().buffered().use { output -> input.copyTo(output) }
+                }
+            }
+            val digest = Base64.getEncoder().encodeToString(
+                MessageDigest.getInstance("SHA-512").digest(target.readBytes())
+            )
+            check(digest == expectedSha512Base64) { "SHA-512 mismatch for $filename" }
+            return target
+        }
+
         fun extract(archive: File, folderName: String): File {
             val folder = File(extractDir, folderName)
             project.delete(folder)
@@ -141,6 +162,12 @@ val prepareEmbeddedRuntimes by tasks.registering {
             "python-cli-v3.14.10-android-arm64-v8a.tar.gz",
             "b4b90341bfad6bf2e423842fe7bafb49b27d5f0b9585c3581d36b6567757571c"
         )
+        // Restore generated Sigstore protobuf files omitted from the embedded npm tree.
+        val sigstoreArchive = downloadPinnedSha512(
+            "https://registry.npmjs.org/@sigstore/protobuf-specs/-/protobuf-specs-0.5.1.tgz",
+            "protobuf-specs-0.5.1.tgz",
+            "/ScWUhhoFasJsSRGTVBwId1loQjjnjAfE4djL6ZhrXRpNCmPTnUKF5Jokd58ILseOMjzET3UrMOtJPS9sYeI0g=="
+        )
 
         val nodeExtracted = extract(nodeArchive, "node")
         val pythonExtracted = extract(pythonArchive, "python")
@@ -161,6 +188,18 @@ val prepareEmbeddedRuntimes by tasks.registering {
         check(File(nodeTools, "npm/bin/npm-cli.js").isFile) { "Node release is missing npm-cli.js" }
         check(File(nodeTools, "corepack/dist/corepack.js").isFile) { "Node release is missing corepack.js" }
 
+        val sigstoreExtracted = extract(sigstoreArchive, "sigstore-protobuf-specs")
+        val sigstorePackage = File(sigstoreExtracted, "package")
+        check(File(sigstorePackage, "package.json").readText().contains("\"version\": \"0.5.1\"")) {
+            "Unexpected @sigstore/protobuf-specs package version"
+        }
+        val sigstoreTarget = File(nodeTools, "npm/node_modules/@sigstore/protobuf-specs")
+        project.delete(sigstoreTarget)
+        copyTree(sigstorePackage, sigstoreTarget)
+        check(File(sigstoreTarget, "dist/__generated__/envelope.js").isFile) {
+            "npm is missing @sigstore/protobuf-specs/dist/__generated__/envelope.js"
+        }
+
         val pythonStdlib = pythonExtracted.walkTopDown().firstOrNull {
             it.isDirectory && it.name == "stdlib-assets"
         } ?: error("Python release is missing stdlib-assets")
@@ -179,7 +218,36 @@ val prepareEmbeddedRuntimes by tasks.registering {
         copyTree(nodeTools, File(embeddedAssets.get().asFile, "node-runtime-tools"))
         copyTree(pythonStdlib, File(embeddedAssets.get().asFile, "python-runtime-tools"))
 
-        println("Embedded runtimes staged: Node.js 26.13.0 + npm; CPython 3.14.10 + pip (arm64-v8a).")
+        // Export only the generated Sigstore files as a compact future runtime delta.
+        val generatedDir = File(sigstoreTarget, "dist/__generated__")
+        val patchFiles = generatedDir.walkTopDown().filter { it.isFile }.toList()
+        check(patchFiles.isNotEmpty()) { "Sigstore generated files are missing" }
+        val updateDir = layout.buildDirectory.dir("outputs/runtime-updates").get().asFile
+        updateDir.mkdirs()
+        val deltaZip = File(updateDir, "node-npm-delta.zip")
+        ZipOutputStream(deltaZip.outputStream().buffered()).use { zip ->
+            patchFiles.forEach { file ->
+                val relative = file.relativeTo(generatedDir).invariantSeparatorsPath
+                val entryPath = "npm/node_modules/@sigstore/protobuf-specs/dist/__generated__/$relative"
+                zip.putNextEntry(ZipEntry(entryPath))
+                file.inputStream().buffered().use { input -> input.copyTo(zip) }
+                zip.closeEntry()
+            }
+        }
+        val zipSha256 = MessageDigest.getInstance("SHA-256")
+            .digest(deltaZip.readBytes()).joinToString("") { "%02x".format(it) }
+        val fileHashes = patchFiles.joinToString(",") { file ->
+            val relative = file.relativeTo(generatedDir).invariantSeparatorsPath
+            val entryPath = "npm/node_modules/@sigstore/protobuf-specs/dist/__generated__/$relative"
+            val sha = MessageDigest.getInstance("SHA-256")
+                .digest(file.readBytes()).joinToString("") { "%02x".format(it) }
+            "\"$entryPath\":\"$sha\""
+        }
+        File(updateDir, "runtime-update-manifest.json").writeText(
+            "{\"version\":\"2.0.1-npm.1\",\"asset\":\"node-npm-delta.zip\",\"sha256\":\"$zipSha256\",\"files\":{$fileHashes}}"
+        )
+
+        println("Embedded runtimes staged: Node.js 26.13.0 + npm (Sigstore repaired); CPython 3.14.10 + pip (arm64-v8a).")
     }
 }
 
