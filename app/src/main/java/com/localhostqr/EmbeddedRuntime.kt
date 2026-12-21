@@ -20,6 +20,9 @@ object EmbeddedRuntime {
     fun nodeCorepack(context: Context): File =
         File(File(context.filesDir, "embedded/node"), "corepack/dist/corepack.js")
 
+    fun nodeSigstoreEnvelope(context: Context): File =
+        File(File(context.filesDir, "embedded/node"), "npm/node_modules/@sigstore/protobuf-specs/dist/__generated__/envelope.js")
+
     fun pythonHome(context: Context): File =
         File(context.filesDir, "embedded/python")
 
@@ -29,13 +32,19 @@ object EmbeddedRuntime {
             "node" -> {
                 val target = File(context.filesDir, "embedded/node")
                 val marker = File(target, ".lhr-runtime-installed")
-                if (!marker.isFile || !nodeNpm(context).isFile || !nodeCorepack(context).isFile) {
+                if (!marker.isFile || !nodeNpm(context).isFile || !nodeCorepack(context).isFile ||
+                    !nodeSigstoreEnvelope(context).isFile
+                ) {
+                    target.deleteRecursively()
                     copyAssetTree(context, NODE_ASSET_ROOT, target)
-                    marker.writeText("26.13.0")
+                    marker.writeText("26.13.0-npmfix1")
                 }
                 require(nodeBinary(context).isFile) { "El ejecutable Node.js no está empaquetado." }
                 require(nodeNpm(context).isFile) { "El paquete npm no está disponible." }
                 require(nodeCorepack(context).isFile) { "Corepack no está disponible." }
+                require(nodeSigstoreEnvelope(context).isFile) {
+                    "npm está incompleto: falta el módulo generado de Sigstore. Actualiza los motores incluidos."
+                }
                 require(File(context.applicationInfo.nativeLibraryDir, "libnpm.so").isFile) { "No está disponible el comando npm." }
                 require(File(context.applicationInfo.nativeLibraryDir, "libcorepack.so").isFile) { "No está disponible el comando corepack." }
                 createCommandLinks(context, "node")
