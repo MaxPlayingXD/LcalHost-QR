@@ -27,17 +27,19 @@ object RuntimeDiagnostics {
                             )
                         }
                         .start()
-                    val output = process.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
                     val finished = process.waitFor(20, TimeUnit.SECONDS)
                     if (!finished) {
                         process.destroyForcibly()
                         success = false
                         lines += "FALLO · $label: tiempo de espera agotado."
-                    } else if (process.exitValue() == 0) {
-                        lines += "OK · $label: ${output.ifBlank { "sin salida" }}"
                     } else {
-                        success = false
-                        lines += "FALLO · $label (código ${process.exitValue()}): $output"
+                        val output = process.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
+                        if (process.exitValue() == 0) {
+                            lines += "OK · $label: ${output.ifBlank { "sin salida" }}"
+                        } else {
+                            success = false
+                            lines += "FALLO · $label (código ${process.exitValue()}): $output"
+                        }
                     }
                 } catch (error: Exception) {
                     success = false
