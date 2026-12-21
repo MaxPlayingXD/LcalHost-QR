@@ -144,7 +144,7 @@ class TerminalActivity : Activity() {
         commandInput = EditText(this).apply {
             isEnabled = false
             hint = "Preparando Node.js y Python…"
-            singleLine = true
+            isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setTextColor(LhrTheme.TEXT)
             setHintTextColor(LhrTheme.MUTED)
