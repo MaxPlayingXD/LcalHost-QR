@@ -27,6 +27,7 @@ class TerminalActivity : Activity() {
     private lateinit var workspace: File
     private var workingDirectory: File? = null
     @Volatile private var activeProcess: Process? = null
+    @Volatile private var terminalReady = false
     private val commandRunning = AtomicBoolean(false)
     private var runtimeEnvironment: Map<String, String> = emptyMap()
 
@@ -138,7 +139,8 @@ class TerminalActivity : Activity() {
             setPadding(0, dp(10), 0, 0)
         }
         commandInput = EditText(this).apply {
-            hint = "Escribe un comando…"
+            isEnabled = false
+            hint = "Preparando Node.js y Python…"
             singleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setTextColor(LhrTheme.TEXT)
@@ -167,8 +169,6 @@ class TerminalActivity : Activity() {
             startActivity(Intent(this, DeveloperCenterActivity::class.java)); finish(); true
         }
         menu.menu.add("Administrador de proyectos").setOnMenuItemClickListener {
-            val prefs = getSharedPreferences(MainActivity.PREFERENCES_NAME, MODE_PRIVATE)
-            val id = prefs.getString("selected_project", "default") ?: "default"
             startActivity(Intent(this, MainActivity::class.java)); finish(); true
         }
         menu.menu.add("Recursos del sistema").setOnMenuItemClickListener {
@@ -180,6 +180,10 @@ class TerminalActivity : Activity() {
     private fun executeCommand() {
         val command = commandInput.text.toString().trim()
         if (command.isBlank()) return
+        if (!terminalReady) {
+            toast("Espera a que termine la preparación de Node.js y Python.")
+            return
+        }
         if (!commandRunning.compareAndSet(false, true)) {
             toast("Ya hay un comando en ejecución.")
             return
