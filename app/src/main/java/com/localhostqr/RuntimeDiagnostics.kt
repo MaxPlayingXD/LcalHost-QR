@@ -52,6 +52,7 @@ object RuntimeDiagnostics {
                 val node = EmbeddedRuntime.nodeBinary(app).absolutePath
                 val npm = EmbeddedRuntime.nodeNpm(app).absolutePath
                 check("Node.js", listOf(node, "--version"), "node")
+                check("Node platform / architecture", listOf(node, "-p", "process.platform + '/' + process.arch"), "node")
                 check("npm", listOf(node, npm, "--version"), "node")
             } catch (error: Exception) {
                 success = false
