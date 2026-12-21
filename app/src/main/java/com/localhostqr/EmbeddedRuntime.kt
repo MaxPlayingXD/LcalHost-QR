@@ -82,7 +82,8 @@ object EmbeddedRuntime {
                 val pythonRoot = pythonHome(context)
                 val packages = File(projectDir, ".python-packages")
                 env["PYTHONHOME"] = pythonRoot.absolutePath
-                env["PYTHONPATH"] = packages.absolutePath + File.pathSeparator + File(pythonRoot, "Lib").absolutePath
+                env["PYTHONPATH"] = projectDir.absolutePath + File.pathSeparator + packages.absolutePath +
+                    File.pathSeparator + File(pythonRoot, "Lib").absolutePath
                 env["PYTHONNOUSERSITE"] = "1"
                 val ca = File(pythonRoot, "cacert.pem")
                 if (ca.isFile) env["SSL_CERT_FILE"] = ca.absolutePath
