@@ -22,6 +22,7 @@ object RuntimeLogStore {
         }
     }
 
+    @Synchronized
     fun read(context: Context, projectId: String, maxLines: Int = 120): String {
         val target = file(context, projectId)
         if (!target.isFile) return "Todavía no hay registros."
