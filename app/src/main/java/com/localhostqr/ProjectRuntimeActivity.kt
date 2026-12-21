@@ -55,6 +55,7 @@ class ProjectRuntimeActivity : Activity() {
     private lateinit var importButton: Button
     private lateinit var installButton: Button
     private lateinit var startButton: Button
+    private lateinit var navigationButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -90,7 +91,7 @@ class ProjectRuntimeActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(16), dp(18), dp(28))
         }
-        val navigationButton = button("☰  Menú de navegación") { showNavigationMenu() }
+        navigationButton = button("☰  Menú de navegación") { showNavigationMenu() }
         content.addView(navigationButton)
         content.addView(text("Administrador de proyectos", 25f, true))
         content.addView(text("V2.02 · " + projectName + " · ejecución local", 14f, false))
@@ -151,8 +152,7 @@ class ProjectRuntimeActivity : Activity() {
     }
 
     private fun showNavigationMenu() {
-        val anchor = findViewById<LinearLayout>(android.R.id.content).getChildAt(0) as? LinearLayout
-        val menu = android.widget.PopupMenu(this, anchor ?: return)
+        val menu = android.widget.PopupMenu(this, navigationButton)
         menu.menu.add("Inicio · Hosting").setOnMenuItemClickListener {
             startActivity(Intent(this, MainActivity::class.java)); finish(); true
         }
