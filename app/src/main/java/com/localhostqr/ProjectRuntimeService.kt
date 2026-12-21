@@ -210,7 +210,7 @@ class ProjectRuntimeService : Service() {
                         else ->
                             runLoggedCommand(
                                 listOf(node, npm, "install", "--no-audit", "--no-fund", "--fetch-retries=2", "--fetch-timeout=120000"),
-                                projectDir, projectId, runtimeId, "npm install"
+                                projectDir, projectId, runtimeId, "npm install", runId
                             )
                     }
                 }
