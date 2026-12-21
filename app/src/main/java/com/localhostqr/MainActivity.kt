@@ -50,8 +50,8 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         migrateLegacyPreferences()
-        window.statusBarColor = android.graphics.Color.rgb(15, 23, 42)
-        window.navigationBarColor = android.graphics.Color.rgb(15, 23, 42)
+        window.statusBarColor = LhrTheme.BACKGROUND
+        window.navigationBarColor = LhrTheme.BACKGROUND
         loadProjects()
         buildUi()
         refreshProjectList()
@@ -128,11 +128,12 @@ class MainActivity : Activity() {
     private fun buildUi() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(22, 20, 22, 28)
-            setBackgroundColor(android.graphics.Color.rgb(248, 250, 252))
+            setBackgroundColor(LhrTheme.BACKGROUND)
         }
         val scroll = ScrollView(this)
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(title("LocalHost QR", 28f))
+        content.addView(label("V2.01 · Panel de desarrollo local"))
         content.addView(label("Tus webs, proyectos y servidores locales en un solo lugar."))
         content.addView(button("Abrir Developer Center · LocalHost QR 2.0") {
             startActivity(Intent(this, DeveloperCenterActivity::class.java))
@@ -151,11 +152,11 @@ class MainActivity : Activity() {
         content.addView(label("Puerto (1024–65535)"))
         portInput = edit("8080", "8080", true); content.addView(portInput)
         content.addView(label("Dirección local mDNS"))
-        hostnameEnabled = CheckBox(this).apply { text = "Activar dirección .local" }; content.addView(hostnameEnabled)
+        hostnameEnabled = CheckBox(this).apply { text = "Activar dirección .local"; setTextColor(LhrTheme.TEXT); buttonTintList = android.content.res.ColorStateList.valueOf(LhrTheme.ACCENT) }; content.addView(hostnameEnabled)
         hostnameInput = edit("localhostqr", "Nombre, por ejemplo: miweb"); content.addView(hostnameInput)
         content.addView(label("Si mDNS no funciona en un dispositivo, usa la IP y el mismo puerto."))
         content.addView(title("WebSocket en tiempo real", 19f))
-        websocketEnabled = CheckBox(this).apply { text = "Activar WebSocket para este proyecto" }; content.addView(websocketEnabled)
+        websocketEnabled = CheckBox(this).apply { text = "Activar WebSocket para este proyecto"; setTextColor(LhrTheme.TEXT); buttonTintList = android.content.res.ColorStateList.valueOf(LhrTheme.ACCENT) }; content.addView(websocketEnabled)
         content.addView(label("Ruta del endpoint WebSocket"))
         websocketPathInput = edit("/ws", "/ws"); content.addView(websocketPathInput)
         content.addView(label("WebSocket permite comunicación bidireccional en tiempo real: chats, paneles en vivo, juegos multijugador, notificaciones y sincronización. No necesita Supabase ni servicios externos."))
@@ -216,21 +217,26 @@ class MainActivity : Activity() {
     }
 
     private fun title(value: String, size: Float) = TextView(this).apply {
-        text = value; textSize = size; setTextColor(android.graphics.Color.rgb(15, 23, 42))
-        setTypeface(null, android.graphics.Typeface.BOLD); setPadding(0, 16, 0, 5)
+        text = value; textSize = size; setTextColor(LhrTheme.TEXT)
+        setTypeface(null, android.graphics.Typeface.BOLD); setPadding(0, 18, 0, 7)
     }
     private fun label(value: String) = TextView(this).apply {
-        text = value; textSize = 14f; setTextColor(android.graphics.Color.rgb(51, 65, 85)); setPadding(0, 9, 0, 7)
+        text = value; textSize = 14f; setTextColor(LhrTheme.MUTED); setPadding(0, 8, 0, 7)
     }
     private fun divider() = TextView(this).apply {
-        text = "────────────────────────────────"; setTextColor(android.graphics.Color.rgb(203, 213, 225)); setPadding(0, 10, 0, 4)
+        text = "────────────────────────────────"; setTextColor(LhrTheme.BORDER); setPadding(0, 12, 0, 4)
     }
     private fun edit(value: String, hintValue: String, numeric: Boolean = false) = EditText(this).apply {
         setText(value); hint = hintValue; isSingleLine = true
         inputType = if (numeric) 2 else android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+        LhrTheme.styleEdit(this@MainActivity, this)
     }
     private fun button(value: String, action: () -> Unit) = Button(this).apply {
-        text = value; isAllCaps = false; setOnClickListener { action() }
+        text = value
+        LhrTheme.styleButton(this@MainActivity, this,
+            primary = value.startsWith("INICIAR") || value.startsWith("GUARDAR") ||
+                value.startsWith("ABRIR Developer Center"))
+        setOnClickListener { action() }
     }
 
     private fun refreshProjectList() {
