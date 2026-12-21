@@ -2,26 +2,160 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+import java.net.URL
+import java.security.MessageDigest
+
+val embeddedRuntimeRoot = layout.buildDirectory.dir("generated/embedded-runtimes")
+val embeddedJniLibs = embeddedRuntimeRoot.map { it.dir("jniLibs") }
+val embeddedAssets = embeddedRuntimeRoot.map { it.dir("assets") }
+
 android {
     namespace = "com.localhostqr"
     compileSdk = 35
+
     defaultConfig {
         applicationId = "com.localhostqr"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "2.0.0-alpha01"
+        versionCode = 8
+        versionName = "2.0.0"
+        ndk {
+            // The bundled Node/Python command-line runtimes are AArch64 only.
+            abiFilters += listOf("arm64-v8a")
+        }
     }
-    buildTypes { release { isMinifyEnabled = false } }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    // Exec-form runtimes must be extracted to nativeLibraryDir. Android blocks
+    // exec from ordinary app-writable data directories on modern target SDKs.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            keepDebugSymbols += setOf(
+                "**/libnode_cli.so",
+                "**/libpython_cli.so",
+                "**/libnode.so",
+                "**/libc++_shared.so"
+            )
+        }
+    }
+
+    sourceSets.getByName("main").jniLibs.srcDir(embeddedJniLibs)
+    sourceSets.getByName("main").assets.srcDir(embeddedAssets)
 }
+
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("com.google.zxing:core:3.5.3")
     implementation("org.jmdns:jmdns:3.6.3")
+
+    // Supplies the Android C++ shared runtime required by the matching Node CLI.
+    runtimeOnly("io.github.fellow99:node-runtime:26.13.0")
+}
+
+val prepareEmbeddedRuntimes by tasks.registering {
+    group = "build setup"
+    description = "Downloads, checksum-verifies and stages the pinned Android ARM64 Node.js and Python runtimes."
+    outputs.dir(embeddedRuntimeRoot)
+
+    doLast {
+        val root = embeddedRuntimeRoot.get().asFile
+        project.delete(root)
+        val downloadDir = layout.buildDirectory.dir("runtime-downloads").get().asFile
+        val extractDir = layout.buildDirectory.dir("runtime-extracted").get().asFile
+        downloadDir.mkdirs()
+        extractDir.mkdirs()
+        root.mkdirs()
+
+        fun downloadPinned(url: String, filename: String, expectedSha256: String): File {
+            val target = File(downloadDir, filename)
+            if (!target.exists()) {
+                val connection = URL(url).openConnection()
+                connection.connectTimeout = 30_000
+                connection.readTimeout = 180_000
+                connection.setRequestProperty("User-Agent", "LocalHost-QR-Android-Build")
+                connection.getInputStream().use { input ->
+                    target.outputStream().buffered().use { output -> input.copyTo(output) }
+                }
+            }
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest(target.readBytes()).joinToString("") { "%02x".format(it) }
+            check(digest.equals(expectedSha256, ignoreCase = true)) {
+                "SHA-256 mismatch for $filename: got $digest"
+            }
+            return target
+        }
+
+        fun extract(archive: File, folderName: String): File {
+            val folder = File(extractDir, folderName)
+            project.delete(folder)
+            folder.mkdirs()
+            val process = ProcessBuilder("tar", "-xzf", archive.absolutePath, "-C", folder.absolutePath)
+                .redirectErrorStream(true).start()
+            val output = process.inputStream.bufferedReader().use { it.readText() }
+            val exitCode = process.waitFor()
+            check(exitCode == 0) { "Could not extract ${archive.name}: $output" }
+            return folder
+        }
+
+        fun findFile(folder: File, name: String): File =
+            folder.walkTopDown().firstOrNull { it.isFile && it.name == name }
+                ?: error("Runtime archive is missing $name")
+
+        fun copyTree(source: File, target: File) {
+            check(source.isDirectory) { "Missing runtime data directory: $source" }
+            source.copyRecursively(target, overwrite = true)
+        }
+
+        val nodeArchive = downloadPinned(
+            "https://github.com/fellow99/aosp-node-cli/releases/download/v26.13.0/node-cli-v26.13.0-android-arm64-v8a.tar.gz",
+            "node-cli-v26.13.0-android-arm64-v8a.tar.gz",
+            "f3368a0c2adb272a70346215115bf60f8dfc5c532edd0942f9634747612f8e9a1"
+        )
+        val pythonArchive = downloadPinned(
+            "https://github.com/fellow99/aosp-python-cli/releases/download/v3.14.10/python-cli-v3.14.10-android-arm64-v8a.tar.gz",
+            "python-cli-v3.14.10-android-arm64-v8a.tar.gz",
+            "b4b90341bfad6bf2e423842fe7bafb49b27d5f0b9585c3581d36b6567757571c"
+        )
+
+        val nodeExtracted = extract(nodeArchive, "node")
+        val pythonExtracted = extract(pythonArchive, "python")
+
+        val jniDir = File(embeddedJniLibs.get().asFile, "arm64-v8a").apply { mkdirs() }
+        findFile(nodeExtracted, "libnode_cli.so").copyTo(File(jniDir, "libnode_cli.so"), overwrite = true)
+        findFile(pythonExtracted, "libpython_cli.so").copyTo(File(jniDir, "libpython_cli.so"), overwrite = true)
+
+        // The Node CLI's npm/corepack trees and CPython's stdlib/pip wheels are
+        // bundled as data assets and copied into app-private storage on first use.
+        val nodeTools = nodeExtracted.walkTopDown().firstOrNull {
+            it.isDirectory && it.name == "node-bridge-tools"
+        } ?: error("Node release is missing node-bridge-tools")
+        val pythonStdlib = pythonExtracted.walkTopDown().firstOrNull {
+            it.isDirectory && it.name == "stdlib-assets"
+        } ?: error("Python release is missing stdlib-assets")
+        copyTree(nodeTools, File(embeddedAssets.get().asFile, "node-runtime-tools"))
+        copyTree(pythonStdlib, File(embeddedAssets.get().asFile, "python-runtime-tools"))
+
+        println("Embedded runtimes staged: Node.js 26.13.0 + npm; CPython 3.14.10 + pip (arm64-v8a).")
+    }
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(prepareEmbeddedRuntimes)
 }
