@@ -17,15 +17,17 @@ import java.util.Date
 
 class DeveloperCenterActivity : Activity() {
     private lateinit var content: LinearLayout
-    private val screenBackground = Color.rgb(248, 250, 252)
-    private val foreground = Color.rgb(15, 23, 42)
-    private val muted = Color.rgb(71, 85, 105)
-    private val cardColor = Color.WHITE
+    private val screenBackground = LhrTheme.BACKGROUND
+    private val foreground = LhrTheme.TEXT
+    private val muted = LhrTheme.MUTED
+    private val cardColor = LhrTheme.SURFACE
+    private lateinit var updateStatus: TextView
+    private var checkingUpdates = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = foreground
-        window.navigationBarColor = foreground
+        window.statusBarColor = LhrTheme.BACKGROUND
+        window.navigationBarColor = LhrTheme.BACKGROUND
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -44,13 +46,17 @@ class DeveloperCenterActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (::content.isInitialized) render()
+        if (::content.isInitialized) {
+            render()
+            checkForRuntimeUpdates(force = false)
+        }
     }
 
     private fun render() {
         content.removeAllViews()
-        content.addView(text("LocalHost QR 2.0", 27f, true, foreground))
-        content.addView(text("Developer Center · Todo administrado desde esta app", 14f, false, muted))
+        content.addView(text("LocalHost QR", 27f, true, foreground))
+        content.addView(text("V2.01 · Developer Center", 14f, true, LhrTheme.ACCENT))
+        content.addView(text("Tu entorno de desarrollo local, organizado en un solo panel.", 14f, false, muted))
         content.addView(actionButton("Actualizar información") { render() })
         content.addView(actionButton("Administrar proyectos · runtimes y consola") {
             startActivity(Intent(this, MainActivity::class.java))
@@ -76,6 +82,26 @@ class DeveloperCenterActivity : Activity() {
 
         addSection("Proyectos")
         addProjects()
+
+        addSection("Actualizaciones")
+        updateStatus = text(
+            "Los pequeños cambios de los motores se pueden descargar por separado. El código de la app requiere una APK.",
+            13f, false, muted
+        )
+        content.addView(updateStatus)
+        content.addView(actionButton("Buscar actualizaciones de motores") {
+            checkForRuntimeUpdates(force = true)
+        })
+    }
+
+    private fun checkForRuntimeUpdates(force: Boolean) {
+        if (checkingUpdates || !::updateStatus.isInitialized) return
+        checkingUpdates = true
+        updateStatus.text = "Comprobando actualizaciones…"
+        RuntimeUpdateManager.checkAndInstall(this, force) { message ->
+            checkingUpdates = false
+            updateStatus.text = message
+        }
     }
 
     private fun addSystemCard() {
@@ -185,9 +211,8 @@ class DeveloperCenterActivity : Activity() {
     private fun addCard(title: String, body: String) {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(cardColor)
+            background = LhrTheme.panel(this@DeveloperCenterActivity)
             setPadding(dp(14), dp(12), dp(14), dp(12))
-            elevation = dp(1).toFloat()
         }
         card.addView(text(title, 15f, true, foreground))
         card.addView(text(body, 13f, false, muted))
@@ -200,7 +225,8 @@ class DeveloperCenterActivity : Activity() {
     private fun actionButton(label: String, action: () -> Unit): Button =
         Button(this).apply {
             text = label
-            isAllCaps = false
+            LhrTheme.styleButton(this@DeveloperCenterActivity, this,
+                primary = label.contains("actualizaciones", true) || label.startsWith("Administrar"))
             setOnClickListener { action() }
         }
 
