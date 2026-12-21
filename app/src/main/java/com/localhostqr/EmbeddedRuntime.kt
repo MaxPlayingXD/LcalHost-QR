@@ -58,6 +58,8 @@ object EmbeddedRuntime {
             "TMPDIR" to temp.absolutePath,
             "PATH" to "$nativeDir:/system/bin:/system/xbin",
             "PORT" to port.toString(),
+            "HOST" to "0.0.0.0",
+            "HOSTNAME" to "0.0.0.0",
             "LOCALHOSTQR_PROJECT" to projectDir.absolutePath,
             "LD_LIBRARY_PATH" to nativeDir
         )
