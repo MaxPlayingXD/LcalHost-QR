@@ -229,8 +229,16 @@ val prepareEmbeddedRuntimes by tasks.registering {
         copyTree(nodeTools, File(embeddedAssets.get().asFile, "node-runtime-tools"))
         copyTree(pythonStdlib, File(embeddedAssets.get().asFile, "python-runtime-tools"))
 
-        // Export only the generated Sigstore files as a compact future runtime delta.
+        // Android's asset merge drops this leading-underscore directory name on this
+        // toolchain. Stage the generated files under a normal asset path and restore
+        // their npm location inside app-private storage at runtime.
         val generatedDir = File(sigstoreTarget, "dist/__generated__")
+        check(generatedDir.isDirectory) { "Sigstore generated directory is missing" }
+        copyTree(
+            generatedDir,
+            File(embeddedAssets.get().asFile, "node-runtime-tools/sigstore-generated")
+        )
+        // Export only the generated Sigstore files as a compact future runtime delta.
         val patchFiles = generatedDir.walkTopDown().filter { it.isFile }.toList()
         check(patchFiles.isNotEmpty()) { "Sigstore generated files are missing" }
         val updateDir = layout.buildDirectory.dir("outputs/runtime-updates").get().asFile
