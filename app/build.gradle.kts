@@ -126,7 +126,7 @@ val prepareEmbeddedRuntimes by tasks.registering {
         val nodeArchive = downloadPinned(
             "https://github.com/fellow99/aosp-node-cli/releases/download/v26.13.0/node-cli-v26.13.0-android-arm64-v8a.tar.gz",
             "node-cli-v26.13.0-android-arm64-v8a.tar.gz",
-            "f3368a0c2adb272a70346215115bf60f8dfc5c532edd0942f9634747612f8e9a1"
+            "f336a8c2adb272a70346215115bf60f8dfc5c532edd0942f9634747612f8e9a1"
         )
         val pythonArchive = downloadPinned(
             "https://github.com/fellow99/aosp-python-cli/releases/download/v3.14.10/python-cli-v3.14.10-android-arm64-v8a.tar.gz",
