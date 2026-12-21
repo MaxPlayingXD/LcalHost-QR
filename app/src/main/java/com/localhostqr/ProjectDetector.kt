@@ -127,7 +127,7 @@ object ProjectDetector {
                 ?: pythonFiles.firstOrNull()
                 ?: ""
             return when {
-                requirements.contains("django") || hasDjangoManager -> ProjectAnalysis(
+                hasDjangoManager -> ProjectAnalysis(
                     "python", "Django", "manage.py",
                     listOf("runserver", "0.0.0.0:{PORT}"),
                     "Proyecto Django detectado. Se iniciará el servidor de desarrollo accesible por la red."
@@ -136,7 +136,7 @@ object ProjectDetector {
                     "python", "FastAPI", entry,
                     summary = "FastAPI detectado. Se iniciará mediante Uvicorn usando la aplicación app o application del módulo.",
                     supported = entry.isNotBlank(),
-                    warning = if (entry.isBlank()) "No se encontró un módulo Python de entrada." else "Uvicorn debe estar declarado en requirements.txt o pyproject.toml."
+                    warning = if (entry.isBlank()) "No se encontró un módulo Python de entrada." else "Uvicorn se incluirá automáticamente al instalar dependencias."
                 )
                 requirements.contains("flask") -> ProjectAnalysis(
                     "python", "Flask", entry,
