@@ -141,6 +141,25 @@ object EmbeddedRuntime {
             if (Files.isSymbolicLink(link.toPath()) || link.exists()) Files.deleteIfExists(link.toPath())
             Files.createSymbolicLink(link.toPath(), target.toPath())
         }
+
+        // Expose npm/Corepack/pip without symlinking their wrapper binaries:
+        // those wrappers resolve sibling libraries relative to their own path.
+        fun writeLauncher(name: String, nativeName: String) {
+            val launcher = File(bin, name)
+            launcher.writeText(
+                "#!/system/bin/sh\\nexec \"$nativeDir/$nativeName\" \"\\$@\"\\n",
+                Charsets.UTF_8
+            )
+            check(launcher.setExecutable(true, true)) { "No se pudo preparar el comando $name." }
+        }
+        if (runtimeId == "node") {
+            writeLauncher("npm", "libnpm.so")
+            writeLauncher("npx", "libnpx.so")
+            writeLauncher("corepack", "libcorepack.so")
+        } else {
+            writeLauncher("pip", "libpip.so")
+            writeLauncher("pip3", "libpip3.so")
+        }
     }
 
     private fun copyAssetTree(context: Context, assetPath: String, destination: File) {
