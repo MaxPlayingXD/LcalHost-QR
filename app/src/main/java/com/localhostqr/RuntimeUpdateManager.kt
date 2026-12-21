@@ -101,7 +101,7 @@ object RuntimeUpdateManager {
         ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
-                val name = entry.name.replace('\\\\', '/')
+                val name = entry.name.replace('\\', '/')
                 require(!name.startsWith("/") && name.split('/').none { it == ".." || it.isBlank() }) {
                     "El paquete contiene una ruta no segura."
                 }
