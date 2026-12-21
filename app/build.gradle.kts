@@ -138,8 +138,12 @@ val prepareEmbeddedRuntimes by tasks.registering {
         val pythonExtracted = extract(pythonArchive, "python")
 
         val jniDir = File(embeddedJniLibs.get().asFile, "arm64-v8a").apply { mkdirs() }
-        findFile(nodeExtracted, "libnode_cli.so").copyTo(File(jniDir, "libnode_cli.so"), overwrite = true)
-        findFile(pythonExtracted, "libpython_cli.so").copyTo(File(jniDir, "libpython_cli.so"), overwrite = true)
+        listOf("libnode_cli.so", "libnpm.so", "libnpx.so", "libcorepack.so").forEach { name ->
+            findFile(nodeExtracted, name).copyTo(File(jniDir, name), overwrite = true)
+        }
+        listOf("libpython_cli.so", "libpip.so", "libpip3.so").forEach { name ->
+            findFile(pythonExtracted, name).copyTo(File(jniDir, name), overwrite = true)
+        }
 
         // The Node CLI's npm/corepack trees and CPython's stdlib/pip wheels are
         // bundled as data assets and copied into app-private storage on first use.
