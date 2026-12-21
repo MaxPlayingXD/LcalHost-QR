@@ -281,6 +281,7 @@ class ProjectRuntimeActivity : Activity() {
                 putExtra(WebServerService.EXTRA_WS_PATH, "/ws")
                 putExtra(WebServerService.EXTRA_PROJECT_ID, projectId)
             }
+            startService(Intent(this, ProjectRuntimeService::class.java).setAction(ProjectRuntimeService.ACTION_STOP))
             ContextCompat.startForegroundService(this, server)
             Toast.makeText(this, "Servidor estático iniciado en el puerto $port", Toast.LENGTH_SHORT).show()
             refreshUrlAndQr()
@@ -331,6 +332,7 @@ class ProjectRuntimeActivity : Activity() {
             putStringArrayListExtra(ProjectRuntimeService.EXTRA_ARGS, ArrayList(result.launchArguments))
             putExtra(ProjectRuntimeService.EXTRA_PORT, port)
         }
+        startService(Intent(this, WebServerService::class.java).setAction(WebServerService.ACTION_STOP))
         ContextCompat.startForegroundService(this, service)
         refreshConsole()
         refreshStatus()
