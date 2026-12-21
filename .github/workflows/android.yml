@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [ "main", "v2.0-foundation", "v2.0-stable-candidate" ]
+    branches: [ "main", "v2.0-foundation", "v2.0-stable-candidate", "v2.0.2-repair" ]
     tags: [ "v*" ]
   workflow_dispatch:
 
