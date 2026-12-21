@@ -2,6 +2,7 @@ package com.localhostqr
 
 import android.app.Activity
 import android.app.ActivityManager
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -87,6 +88,18 @@ class DeveloperCenterActivity : Activity() {
 
         addSection("Runtimes instalados")
         RuntimeCatalog.scan(this).forEach { addRuntimeCard(it) }
+        content.addView(actionButton("Ejecutar autoprueba Node · npm · Python · pip") {
+            val prefs = getSharedPreferences(MainActivity.PREFERENCES_NAME, MODE_PRIVATE)
+            val projectId = prefs.getString("selected_project", "default") ?: "default"
+            actionButton("Autoprueba en ejecución…") { }.isEnabled = false
+            RuntimeDiagnostics.run(this, projectId) { result ->
+                AlertDialog.Builder(this)
+                    .setTitle(if (result.ok) "Motores verificados" else "Se encontraron problemas")
+                    .setMessage(result.report)
+                    .setPositiveButton("Aceptar", null)
+                    .show()
+            }
+        })
         content.addView(text(
             "Motores incluidos en la APK ARM64: Node.js 26.13.0 + npm/Corepack y CPython 3.14.10 + biblioteca estándar/pip. Ejecuta servidores desde el administrador de proyectos, consulta la consola y comparte la URL/QR local. No se requiere Termux. Algunos paquetes nativos de Node/Python requieren binarios Android compatibles y no pueden compilarse en el teléfono.",
             12f, false, muted
