@@ -26,7 +26,7 @@ object RuntimeCatalog {
         val nodeToolsBundled = context.assets.list("node-runtime-tools")?.contains("npm") == true &&
             context.assets.list("node-runtime-tools")?.contains("corepack") == true &&
             runCatching {
-                context.assets.open("node-runtime-tools/npm/node_modules/@sigstore/protobuf-specs/dist/__generated__/envelope.js")
+                context.assets.open("node-runtime-tools/sigstore-generated/envelope.js")
                     .use { true }
             }.getOrDefault(false)
         val pythonToolsBundled = context.assets.list("python-runtime-tools")?.contains("lib") == true
