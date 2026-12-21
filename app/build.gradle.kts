@@ -155,9 +155,13 @@ val prepareEmbeddedRuntimes by tasks.registering {
         val nodeTools = nodeExtracted.walkTopDown().firstOrNull {
             it.isDirectory && it.name == "node-bridge-tools"
         } ?: error("Node release is missing node-bridge-tools")
+        check(File(nodeTools, "npm/bin/npm-cli.js").isFile) { "Node release is missing npm-cli.js" }
+        check(File(nodeTools, "corepack/dist/corepack.js").isFile) { "Node release is missing corepack.js" }
+
         val pythonStdlib = pythonExtracted.walkTopDown().firstOrNull {
             it.isDirectory && it.name == "stdlib-assets"
         } ?: error("Python release is missing stdlib-assets")
+        check(File(pythonStdlib, "Lib/os.py").isFile) { "Python release is missing its standard library (Lib/os.py)" }
         copyTree(nodeTools, File(embeddedAssets.get().asFile, "node-runtime-tools"))
         copyTree(pythonStdlib, File(embeddedAssets.get().asFile, "python-runtime-tools"))
 
