@@ -35,10 +35,20 @@ jobs:
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
 
+      - name: Verify source safeguards
+        run: |
+          grep -q 'TerminalActivity' app/src/main/AndroidManifest.xml
+          grep -q 'RuntimeDiagnostics' app/src/main/java/com/localhostqr/DeveloperCenterActivity.kt
+          grep -q -- '--include=optional' app/src/main/java/com/localhostqr/ProjectRuntimeService.kt
+          grep -q -- '--only-binary=:all:' app/src/main/java/com/localhostqr/ProjectRuntimeService.kt
+          grep -q 'readLine' app/src/main/java/com/localhostqr/TerminalActivity.kt
+          grep -q 'activeRunId' app/src/main/java/com/localhostqr/ProjectRuntimeService.kt
+
       - name: Verify embedded runtime payload
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
+          unzip -t "$APK"
           unzip -l "$APK" | tee apk-contents.txt
           grep -q 'lib/arm64-v8a/libnode_cli.so' apk-contents.txt
           grep -q 'lib/arm64-v8a/libpython_cli.so' apk-contents.txt
