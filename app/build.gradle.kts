@@ -69,6 +69,7 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("com.google.zxing:core:3.5.3")
     implementation("org.jmdns:jmdns:3.6.3")
+    implementation("org.jetbrains.kotlin:kotlin-stdlib:2.3.10")
 
     // Supplies the Android C++ shared runtime required by the matching Node CLI.
     runtimeOnly("io.github.fellow99:node-runtime:26.13.0")
