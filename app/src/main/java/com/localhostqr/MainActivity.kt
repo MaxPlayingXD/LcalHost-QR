@@ -49,12 +49,38 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        migrateLegacyPreferences()
         window.statusBarColor = android.graphics.Color.rgb(15, 23, 42)
         window.navigationBarColor = android.graphics.Color.rgb(15, 23, 42)
         loadProjects()
         buildUi()
         refreshProjectList()
         detectAddresses()
+    }
+
+    /**
+     * Move projects/configuration from Activity.getPreferences() to the shared
+     * app preference file used by Developer Center. Existing installations keep
+     * their projects and settings during the v2 upgrade.
+     */
+    private fun migrateLegacyPreferences() {
+        val target = getSharedPreferences(PREFERENCES_NAME, MODE_PRIVATE)
+        if (target.contains("projects_v2")) return
+        val legacy = getPreferences(0)
+        val values = legacy.all
+        if (values.isEmpty()) return
+        val editor = target.edit()
+        values.forEach { (key, value) ->
+            when (value) {
+                is String -> editor.putString(key, value)
+                is Boolean -> editor.putBoolean(key, value)
+                is Int -> editor.putInt(key, value)
+                is Long -> editor.putLong(key, value)
+                is Float -> editor.putFloat(key, value)
+                is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
+            }
+        }
+        editor.apply()
     }
 
     private fun loadProjects() {

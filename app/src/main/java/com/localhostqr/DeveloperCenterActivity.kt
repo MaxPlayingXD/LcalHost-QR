@@ -7,8 +7,6 @@ import android.graphics.Color
 import android.os.Bundle
 import android.os.Process
 import android.os.StatFs
-import android.view.Gravity
-import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -95,10 +93,12 @@ class DeveloperCenterActivity : Activity() {
         val projects = readProjects()
         val projectName = projects.optJSONObjectById(state.projectId)?.optString("name")
             ?.takeIf { it.isNotBlank() } ?: state.projectId.ifBlank { "Ninguno" }
-        val statusLabel = when (state.status) {
-            "RUNNING" -> "En ejecución"
-            "STARTING" -> "Iniciando"
-            "FAILED" -> "Error"
+        val staleProcess = state.status == "RUNNING" && state.pid > 0 && state.pid != Process.myPid()
+        val statusLabel = when {
+            staleProcess -> "Interrumpido: el proceso anterior ya no está activo"
+            state.status == "RUNNING" -> "En ejecución"
+            state.status == "STARTING" -> "Iniciando"
+            state.status == "FAILED" -> "Error"
             else -> "Detenido"
         }
         val started = if (state.startedAt > 0L) DateFormat.getDateTimeInstance().format(Date(state.startedAt)) else "—"
@@ -111,7 +111,7 @@ class DeveloperCenterActivity : Activity() {
             (if (state.lastError.isNotBlank()) "\nÚltimo error: ${state.lastError}" else "")
         addCard("Proceso actual", body)
 
-        if (state.status == "RUNNING" || state.status == "STARTING") {
+        if ((state.status == "RUNNING" && !staleProcess) || state.status == "STARTING") {
             content.addView(actionButton("Detener servidor local") {
                 startService(Intent(this, WebServerService::class.java).setAction(WebServerService.ACTION_STOP))
                 content.postDelayed({ render() }, 300)
