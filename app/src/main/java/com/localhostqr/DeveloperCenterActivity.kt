@@ -106,7 +106,12 @@ class DeveloperCenterActivity : Activity() {
             else -> "Detenido"
         }
         val started = if (state.startedAt > 0L) DateFormat.getDateTimeInstance().format(Date(state.startedAt)) else "—"
-        val body = "Servicio: Servidor HTTP integrado" +
+        val serviceName = when (state.runtimeId) {
+            "node" -> "Node.js 26.13.0"
+            "python" -> "CPython 3.14.10"
+            else -> "Servidor HTTP integrado"
+        }
+        val body = "Servicio: $serviceName" +
             "\nProyecto: $projectName" +
             "\nEstado: $statusLabel" +
             "\nPuerto: ${if (state.port > 0) state.port else "—"}" +
@@ -116,9 +121,13 @@ class DeveloperCenterActivity : Activity() {
         addCard("Proceso actual", body)
 
         if ((state.status == "RUNNING" && !staleProcess) || state.status == "STARTING") {
-            content.addView(actionButton("Detener servidor local") {
-                startService(Intent(this, WebServerService::class.java).setAction(WebServerService.ACTION_STOP))
-                content.postDelayed({ render() }, 300)
+            content.addView(actionButton("Detener proyecto") {
+                if (state.runtimeId == "static") {
+                    startService(Intent(this, WebServerService::class.java).setAction(WebServerService.ACTION_STOP))
+                } else {
+                    startService(Intent(this, ProjectRuntimeService::class.java).setAction(ProjectRuntimeService.ACTION_STOP))
+                }
+                content.postDelayed({ render() }, 500)
             })
         }
     }
