@@ -28,6 +28,7 @@ class DatabaseActivity : Activity() {
     }
 
     private lateinit var database: ProjectDatabase
+    private lateinit var navigationButton: Button
     private lateinit var projectId: String
     private lateinit var projectName: String
     private lateinit var apiBase: String
@@ -68,7 +69,7 @@ class DatabaseActivity : Activity() {
             setPadding(18, 16, 18, 12)
             background = LhrTheme.panel(this@DatabaseActivity, raised = true)
         }
-        val navigationButton = button("☰  Menú de navegación") { showNavigationMenu() }
+        navigationButton = button("☰  Menú de navegación") { showNavigationMenu() }
         header.addView(navigationButton)
         header.addView(title("LocalHost SQL Studio", 25f).apply {
             setTextColor(LhrTheme.TEXT)
@@ -292,9 +293,7 @@ class DatabaseActivity : Activity() {
     }
 
     private fun showNavigationMenu() {
-        val anchor = findViewById<LinearLayout>(android.R.id.content).getChildAt(0) as? LinearLayout
-        val button = anchor?.getChildAt(0) as? Button ?: return
-        val menu = android.widget.PopupMenu(this, button)
+        val menu = android.widget.PopupMenu(this, navigationButton)
         menu.menu.add("Inicio · Hosting").setOnMenuItemClickListener {
             startActivity(Intent(this, MainActivity::class.java)); finish(); true
         }
