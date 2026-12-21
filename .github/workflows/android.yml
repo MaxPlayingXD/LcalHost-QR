@@ -3,6 +3,7 @@ name: Android APK
 on:
   push:
     branches: [ "main", "v2.0-foundation", "v2.0-stable-candidate" ]
+    tags: [ "v*" ]
   workflow_dispatch:
 
 concurrency:
@@ -45,8 +46,12 @@ jobs:
           grep -q 'lib/arm64-v8a/libpip.so' apk-contents.txt
           grep -q 'lib/arm64-v8a/libnode.so' apk-contents.txt
           grep -q 'assets/node-runtime-tools/npm/bin/npm-cli.js' apk-contents.txt
+          grep -q 'assets/node-runtime-tools/npm/node_modules/@sigstore/protobuf-specs/dist/__generated__/envelope.js' apk-contents.txt
           grep -q 'assets/python-runtime-tools/lib/python3.14/os.py' apk-contents.txt
-          du -h "$APK"
+          test -s app/build/outputs/runtime-updates/node-npm-delta.zip
+          test -s app/build/outputs/runtime-updates/runtime-update-manifest.json
+          unzip -t app/build/outputs/runtime-updates/node-npm-delta.zip
+          du -h "$APK" app/build/outputs/runtime-updates/node-npm-delta.zip
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -55,3 +60,12 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+
+      - name: Publish engine delta release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            app/build/outputs/runtime-updates/node-npm-delta.zip
+            app/build/outputs/runtime-updates/runtime-update-manifest.json
