@@ -326,6 +326,7 @@ class MainActivity : Activity() {
     }
     private fun startServer() {
         saveCurrentSettings()
+        startService(Intent(this, ProjectRuntimeService::class.java).setAction(ProjectRuntimeService.ACTION_STOP))
         val p = current ?: return
         val uri = p.folder.takeIf { it.isNotBlank() }?.let(Uri::parse)
         if (uri == null) { toast("Selecciona la carpeta de este proyecto"); return }
@@ -342,6 +343,7 @@ class MainActivity : Activity() {
         detectAddresses(p.port)
     }
     private fun stopServer() {
+        startService(Intent(this, ProjectRuntimeService::class.java).setAction(ProjectRuntimeService.ACTION_STOP))
         startService(Intent(this, WebServerService::class.java).setAction(WebServerService.ACTION_STOP))
         running = false; statusText.text = "Servidor detenido"
     }
