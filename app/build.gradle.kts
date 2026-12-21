@@ -161,7 +161,18 @@ val prepareEmbeddedRuntimes by tasks.registering {
         val pythonStdlib = pythonExtracted.walkTopDown().firstOrNull {
             it.isDirectory && it.name == "stdlib-assets"
         } ?: error("Python release is missing stdlib-assets")
-        check(File(pythonStdlib, "Lib/os.py").isFile) { "Python release is missing its standard library (Lib/os.py)" }
+        check(File(pythonStdlib, "lib/python3.14/os.py").isFile) {
+            "Python release is missing its POSIX standard library (lib/python3.14/os.py)"
+        }
+        check(File(pythonStdlib, "lib/python3.14/site-packages/pip").isDirectory) {
+            "Python release is missing pip site-packages"
+        }
+        check(File(pythonStdlib, "lib/python3.14/ensurepip/_bundled").isDirectory) {
+            "Python release is missing ensurepip wheels"
+        }
+        check(File(pythonStdlib, "cacert.pem").isFile) {
+            "Python release is missing its CA bundle"
+        }
         copyTree(nodeTools, File(embeddedAssets.get().asFile, "node-runtime-tools"))
         copyTree(pythonStdlib, File(embeddedAssets.get().asFile, "python-runtime-tools"))
 
