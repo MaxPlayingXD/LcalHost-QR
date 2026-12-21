@@ -16,6 +16,9 @@ object EmbeddedRuntime {
     fun nodeNpm(context: Context): File =
         File(File(context.filesDir, "embedded/node"), "npm/bin/npm-cli.js")
 
+    fun nodeCorepack(context: Context): File =
+        File(File(context.filesDir, "embedded/node"), "corepack/dist/corepack.js")
+
     fun pythonHome(context: Context): File =
         File(context.filesDir, "embedded/python")
 
@@ -23,13 +26,23 @@ object EmbeddedRuntime {
     fun prepare(context: Context, runtimeId: String) {
         when (runtimeId) {
             "node" -> {
-                copyAssetTree(context, NODE_ASSET_ROOT, File(context.filesDir, "embedded/node"))
+                val target = File(context.filesDir, "embedded/node")
+                val marker = File(target, ".lhr-runtime-installed")
+                if (!marker.isFile || !nodeNpm(context).isFile || !nodeCorepack(context).isFile) {
+                    copyAssetTree(context, NODE_ASSET_ROOT, target)
+                    marker.writeText("26.13.0")
+                }
                 require(nodeBinary(context).isFile) { "El ejecutable Node.js no está empaquetado." }
                 require(nodeNpm(context).isFile) { "El paquete npm no está disponible." }
+                require(nodeCorepack(context).isFile) { "Corepack no está disponible." }
             }
             "python" -> {
                 val target = pythonHome(context)
-                copyAssetTree(context, PYTHON_ASSET_ROOT, target)
+                val marker = File(target, ".lhr-runtime-installed")
+                if (!marker.isFile || !File(target, "Lib").isDirectory) {
+                    copyAssetTree(context, PYTHON_ASSET_ROOT, target)
+                    marker.writeText("3.14.10")
+                }
                 require(pythonBinary(context).isFile) { "El ejecutable Python no está empaquetado." }
                 require(File(target, "Lib").isDirectory) { "La biblioteca estándar de Python no está completa." }
             }
