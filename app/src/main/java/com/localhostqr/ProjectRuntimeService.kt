@@ -33,6 +33,9 @@ class ProjectRuntimeService : Service() {
     @Volatile private var activePid: Int = 0
     @Volatile private var stopRequested = false
     @Volatile private var activeProjectId = ""
+    @Volatile private var activeRunId = 0L
+
+    private fun isCancelled(runId: Long): Boolean = stopRequested || runId != activeRunId
 
     override fun onCreate() {
         super.onCreate()
@@ -49,6 +52,7 @@ class ProjectRuntimeService : Service() {
         when (commandIntent.action) {
             ACTION_STOP -> {
                 stopRequested = true
+                activeRunId += 1L
                 stopActiveProcess()
                 if (activeProjectId.isNotBlank()) {
                     ProcessStateStore.markStopped(this, activeProjectId)
@@ -65,8 +69,10 @@ class ProjectRuntimeService : Service() {
                 val args = commandIntent.getStringArrayListExtra(EXTRA_ARGS).orEmpty()
                 val port = commandIntent.getIntExtra(EXTRA_PORT, 8080).coerceIn(1024, 65535)
 
-                stopRequested = false
+                stopRequested = true
                 stopActiveProcess()
+                val runId = ++activeRunId
+                stopRequested = false
                 activeProjectId = projectId
                 startForeground(NOTIFICATION_ID, notification("Preparando $framework · puerto $port"))
                 Thread({
@@ -80,8 +86,8 @@ class ProjectRuntimeService : Service() {
                         val installingOnly = commandIntent.action == ACTION_INSTALL
 
                         ProcessStateStore.markInstalling(this, projectId, runtimeId, port)
-                        val installExit = installDependencies(projectDir, projectId, runtimeId, framework, force = installingOnly)
-                        if (stopRequested) {
+                        val installExit = installDependencies(projectDir, projectId, runtimeId, framework, runId, force = installingOnly)
+                        if (isCancelled(runId)) {
                             ProcessStateStore.markStopped(this, projectId, runtimeId, port, "Operación cancelada.")
                             return@Thread
                         }
@@ -108,6 +114,10 @@ class ProjectRuntimeService : Service() {
                         )
                         val child = builder.start()
                         activeProcess = child
+                        if (isCancelled(runId)) {
+                            runCatching { child.destroyForcibly() }
+                            return@Thread
+                        }
                         activePid = findRuntimePid(projectDir, runtimeId)
                         ProcessStateStore.markRunning(this, projectId, runtimeId, port, activePid)
                         getSystemService(NotificationManager::class.java)?.notify(
@@ -119,7 +129,7 @@ class ProjectRuntimeService : Service() {
                         val exitCode = child.waitFor()
                         activeProcess = null
                         activePid = 0
-                        if (stopRequested) {
+                        if (isCancelled(runId)) {
                             ProcessStateStore.markStopped(this, projectId, runtimeId, port, "Servidor detenido.")
                         } else if (exitCode == 0) {
                             ProcessStateStore.markStopped(this, projectId, runtimeId, port, "El proceso terminó.")
@@ -131,7 +141,7 @@ class ProjectRuntimeService : Service() {
                         }
                     } catch (error: Exception) {
                         val message = error.message ?: error.javaClass.simpleName
-                        if (stopRequested) {
+                        if (isCancelled(runId)) {
                             RuntimeLogStore.append(this, projectId, "Operación detenida por el usuario.")
                             ProcessStateStore.markStopped(this, projectId, runtimeId, port, "Operación cancelada.")
                         } else {
@@ -139,9 +149,12 @@ class ProjectRuntimeService : Service() {
                             ProcessStateStore.markFailed(this, projectId, runtimeId, port, message)
                         }
                     } finally {
-                        activeProcess = null
-                        stopForeground(STOP_FOREGROUND_REMOVE)
-                        stopSelf(startId)
+                        if (runId == activeRunId) {
+                            activeProcess = null
+                            activePid = 0
+                            stopForeground(STOP_FOREGROUND_REMOVE)
+                            stopSelf(startId)
+                        }
                     }
                 }, "localhostqr-runtime").start()
             }
@@ -174,7 +187,7 @@ class ProjectRuntimeService : Service() {
         return 0
     }
 
-    private fun installDependencies(projectDir: File, projectId: String, runtimeId: String, framework: String, force: Boolean): Int {
+    private fun installDependencies(projectDir: File, projectId: String, runtimeId: String, framework: String, runId: Long, force: Boolean): Int {
         return when (runtimeId) {
             "node" -> {
                 if (!File(projectDir, "package.json").isFile) {
@@ -190,10 +203,10 @@ class ProjectRuntimeService : Service() {
                     when {
                         File(projectDir, "pnpm-lock.yaml").isFile ->
                             runLoggedCommand(listOf(node, corepack, "pnpm", "install"),
-                                projectDir, projectId, runtimeId, "corepack pnpm install")
+                                projectDir, projectId, runtimeId, "corepack pnpm install", runId)
                         File(projectDir, "yarn.lock").isFile ->
                             runLoggedCommand(listOf(node, corepack, "yarn", "install"),
-                                projectDir, projectId, runtimeId, "corepack yarn install")
+                                projectDir, projectId, runtimeId, "corepack yarn install", runId)
                         else ->
                             runLoggedCommand(
                                 listOf(node, npm, "install", "--no-audit", "--no-fund", "--fetch-retries=2", "--fetch-timeout=120000"),
@@ -224,7 +237,7 @@ class ProjectRuntimeService : Service() {
                         else add(projectDir.absolutePath)
                         if (framework.equals("FastAPI", true)) add("uvicorn")
                     }
-                    runLoggedCommand(args, projectDir, projectId, runtimeId, "pip install (solo wheels compatibles)", env)
+                    runLoggedCommand(args, projectDir, projectId, runtimeId, "pip install (solo wheels compatibles)", runId, env)
                 }
             }
             else -> 1
@@ -332,9 +345,10 @@ class ProjectRuntimeService : Service() {
         projectId: String,
         runtimeId: String,
         label: String,
+        runId: Long,
         extraEnv: Map<String, String> = EmbeddedRuntime.processEnvironment(this, runtimeId, projectDir, 0)
     ): Int {
-        if (stopRequested) return 130
+        if (isCancelled(runId)) return 130
         RuntimeLogStore.append(this, projectId, "$ $label")
         val builder = ProcessBuilder(command).directory(projectDir).redirectErrorStream(true)
         builder.environment().putAll(extraEnv)
@@ -349,13 +363,13 @@ class ProjectRuntimeService : Service() {
                 }
             }
         } catch (error: java.io.IOException) {
-            if (!stopRequested) throw error
+            if (!isCancelled(runId)) throw error
             interruptedByStop = true
         } finally {
             if (activeProcess === child) activeProcess = null
         }
         val exit = runCatching { child.waitFor() }.getOrDefault(130)
-        if (stopRequested || interruptedByStop) {
+        if (isCancelled(runId) || interruptedByStop) {
             RuntimeLogStore.append(this, projectId, "$label cancelado.")
             return 130
         }
@@ -425,6 +439,7 @@ class ProjectRuntimeService : Service() {
 
     override fun onDestroy() {
         stopRequested = true
+        activeRunId += 1L
         stopActiveProcess()
         super.onDestroy()
     }
