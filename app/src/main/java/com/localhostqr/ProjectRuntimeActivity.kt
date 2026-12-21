@@ -41,6 +41,8 @@ class ProjectRuntimeActivity : Activity() {
     private var treeUri: Uri? = null
     private var analysis: ProjectAnalysis? = null
     private var workspace: File? = null
+    private var lastQrAddress = ""
+    private var operationInProgress = false
 
     private lateinit var folderLabel: TextView
     private lateinit var analysisLabel: TextView
@@ -228,26 +230,16 @@ class ProjectRuntimeActivity : Activity() {
         return null
     }
 
-    private fun ensureWorkspace(): File? {
-        val expected = workspaceDirectory()
-        if (expected.isDirectory && expected.listFiles()?.isNotEmpty() == true) return expected
-        val uri = treeUri ?: return null
-        return try {
-            val result = ProjectWorkspace.syncFromTree(this, projectId, uri)
-            workspace = result.directory
-            result.directory
-        } catch (error: Exception) {
-            Toast.makeText(this, "No se pudo importar el proyecto: ${error.message}", Toast.LENGTH_LONG).show()
-            null
-        }
-    }
-
     private fun workspaceDirectory(): File {
         val safeId = projectId.replace(Regex("[^A-Za-z0-9_-]"), "_").take(80).ifBlank { "project" }
         return File(File(filesDir, "workspaces"), safeId)
     }
 
     private fun launchRuntime(action: String) {
+        if (operationInProgress) {
+            Toast.makeText(this, "Ya hay una operación en curso.", Toast.LENGTH_SHORT).show()
+            return
+        }
         val result = analysis ?: run {
             Toast.makeText(this, "Analiza primero una carpeta.", Toast.LENGTH_SHORT).show()
             return
@@ -256,7 +248,6 @@ class ProjectRuntimeActivity : Activity() {
             Toast.makeText(this, result.warning.ifBlank { "Este tipo de proyecto todavía no es compatible." }, Toast.LENGTH_LONG).show()
             return
         }
-        val directory = ensureWorkspace() ?: return
         if (result.runtimeId == "static") {
             val uri = treeUri ?: return
             val server = Intent(this, WebServerService::class.java).apply {
@@ -277,6 +268,37 @@ class ProjectRuntimeActivity : Activity() {
             Toast.makeText(this, "El motor ${result.runtimeId} no está incluido en esta APK.", Toast.LENGTH_LONG).show()
             return
         }
+
+        operationInProgress = true
+        installButton.isEnabled = false
+        startButton.isEnabled = false
+        importButton.isEnabled = false
+        importButton.text = "Preparando espacio de trabajo…"
+        Thread {
+            try {
+                val uri = treeUri ?: throw IllegalStateException("Selecciona una carpeta.")
+                val imported = ProjectWorkspace.syncFromTree(this, projectId, uri)
+                runOnUiThread {
+                    workspace = imported.directory
+                    operationInProgress = false
+                    importButton.isEnabled = true
+                    importButton.text = "Importar / actualizar proyecto"
+                    updateRuntimeControls()
+                    launchNativeRuntime(action, result, imported.directory)
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    operationInProgress = false
+                    importButton.isEnabled = true
+                    importButton.text = "Importar / actualizar proyecto"
+                    updateRuntimeControls()
+                    Toast.makeText(this, "No se pudo importar el proyecto: ${error.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun launchNativeRuntime(action: String, result: ProjectAnalysis, directory: File) {
         val service = Intent(this, ProjectRuntimeService::class.java).apply {
             this.action = action
             putExtra(ProjectRuntimeService.EXTRA_PROJECT_ID, projectId)
@@ -301,6 +323,11 @@ class ProjectRuntimeActivity : Activity() {
 
     private fun refreshStatus() {
         val state = ProcessStateStore.snapshot(this)
+        if (state.projectId != projectId) {
+            statusLabel.text = "Estado: Este proyecto no tiene un proceso registrado."
+            refreshUrlAndQr()
+            return
+        }
         val text = when (state.status) {
             "RUNNING" -> "En ejecución · ${state.runtimeId} · PID ${state.pid} · puerto ${state.port}"
             "STARTING" -> "Iniciando ${state.runtimeId}…"
@@ -323,6 +350,8 @@ class ProjectRuntimeActivity : Activity() {
         val ip = localIp()
         val address = if (ip.isNotBlank()) "http://$ip:$port/" else "No se detectó una IP local."
         urlLabel.text = address
+        if (address == lastQrAddress) return
+        lastQrAddress = address
         if (ip.isNotBlank()) {
             runCatching {
                 val matrix = QRCodeWriter().encode(address, BarcodeFormat.QR_CODE, 500, 500)
@@ -332,7 +361,7 @@ class ProjectRuntimeActivity : Activity() {
                 }
                 qrImage.setImageBitmap(bitmap)
             }
-        }
+        } else qrImage.setImageDrawable(null)
     }
 
     private fun localIp(): String {
