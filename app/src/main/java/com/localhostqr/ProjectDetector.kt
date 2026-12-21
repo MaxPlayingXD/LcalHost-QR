@@ -115,9 +115,9 @@ object ProjectDetector {
             return when {
                 requirements.contains("fastapi") -> ProjectAnalysis(
                     "python", "FastAPI", entry,
-                    summary = "FastAPI detectado.",
-                    supported = false,
-                    warning = "FastAPI/Pydantic no está incluido en esta compilación. No se iniciará un servidor que pueda fallar silenciosamente."
+                    summary = "FastAPI detectado. Se iniciará mediante Uvicorn usando la aplicación app o application del módulo.",
+                    supported = entry.isNotBlank(),
+                    warning = if (entry.isBlank()) "No se encontró un módulo Python de entrada." else "Uvicorn debe estar declarado en requirements.txt o pyproject.toml."
                 )
                 requirements.contains("flask") -> ProjectAnalysis(
                     "python", "Flask", entry,
