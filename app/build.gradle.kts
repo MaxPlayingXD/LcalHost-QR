@@ -1,10 +1,10 @@
+import java.net.URL
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
-
-import java.net.URL
-import java.security.MessageDigest
 
 val embeddedRuntimeRoot = layout.buildDirectory.dir("generated/embedded-runtimes")
 val embeddedJniLibs = embeddedRuntimeRoot.map { it.dir("jniLibs") }
