@@ -101,20 +101,14 @@ object EmbeddedRuntime {
         val nativeDir = File(context.applicationInfo.nativeLibraryDir)
         val bin = File(context.filesDir, "embedded/home/bin")
         if (!bin.exists()) bin.mkdirs()
+        // Only expose interpreter aliases. Upstream npm/Corepack/pip .so files
+        // are shell wrappers whose dirname($0) must be nativeLibraryDir; linking
+        // those wrappers into HOME/bin changes dirname($0) and breaks them.
+        // Invoke npm/Corepack JS entry points through Node and pip via -m pip.
         val commands = if (runtimeId == "node") {
-            mapOf(
-                "node" to "libnode_cli.so",
-                "npm" to "libnpm.so",
-                "npx" to "libnpx.so",
-                "corepack" to "libcorepack.so"
-            )
+            mapOf("node" to "libnode_cli.so")
         } else {
-            mapOf(
-                "python" to "libpython_cli.so",
-                "python3" to "libpython_cli.so",
-                "pip" to "libpip.so",
-                "pip3" to "libpip3.so"
-            )
+            mapOf("python" to "libpython_cli.so", "python3" to "libpython_cli.so")
         }
         commands.forEach { (command, nativeName) ->
             val link = File(bin, command)
