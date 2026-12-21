@@ -44,7 +44,8 @@ class ProjectRuntimeService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
+        val commandIntent = intent ?: return START_NOT_STICKY
+        when (commandIntent.action) {
             ACTION_STOP -> {
                 stopRequested = true
                 stopActiveProcess()
@@ -55,13 +56,13 @@ class ProjectRuntimeService : Service() {
                 stopSelf(startId)
             }
             ACTION_INSTALL, ACTION_START -> {
-                val projectId = intent.getStringExtra(EXTRA_PROJECT_ID).orEmpty()
-                val runtimeId = intent.getStringExtra(EXTRA_RUNTIME_ID).orEmpty()
-                val projectPath = intent.getStringExtra(EXTRA_PROJECT_DIR).orEmpty()
-                val framework = intent.getStringExtra(EXTRA_FRAMEWORK).orEmpty()
-                val entry = intent.getStringExtra(EXTRA_ENTRY).orEmpty()
-                val args = intent.getStringArrayListExtra(EXTRA_ARGS).orEmpty()
-                val port = intent.getIntExtra(EXTRA_PORT, 8080).coerceIn(1024, 65535)
+                val projectId = commandIntent.getStringExtra(EXTRA_PROJECT_ID).orEmpty()
+                val runtimeId = commandIntent.getStringExtra(EXTRA_RUNTIME_ID).orEmpty()
+                val projectPath = commandIntent.getStringExtra(EXTRA_PROJECT_DIR).orEmpty()
+                val framework = commandIntent.getStringExtra(EXTRA_FRAMEWORK).orEmpty()
+                val entry = commandIntent.getStringExtra(EXTRA_ENTRY).orEmpty()
+                val args = commandIntent.getStringArrayListExtra(EXTRA_ARGS).orEmpty()
+                val port = commandIntent.getIntExtra(EXTRA_PORT, 8080).coerceIn(1024, 65535)
 
                 stopRequested = false
                 stopActiveProcess()
@@ -75,10 +76,10 @@ class ProjectRuntimeService : Service() {
                         EmbeddedRuntime.prepare(this, runtimeId)
                         RuntimeLogStore.append(this, projectId, "LocalHost QR · $framework")
                         RuntimeLogStore.append(this, projectId, "Proyecto: ${projectDir.absolutePath}")
-                        val installingOnly = intent.action == ACTION_INSTALL
+                        val installingOnly = commandIntent.action == ACTION_INSTALL
 
                         ProcessStateStore.markInstalling(this, projectId, runtimeId, port)
-                        val installExit = installDependencies(projectDir, projectId, runtimeId)
+                        val installExit = installDependencies(projectDir, projectId, runtimeId, force = installingOnly)
                         if (stopRequested) {
                             ProcessStateStore.markStopped(this, projectId, runtimeId, port, "Operación cancelada.")
                             return@Thread
@@ -139,11 +140,14 @@ class ProjectRuntimeService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun installDependencies(projectDir: File, projectId: String, runtimeId: String): Int {
+    private fun installDependencies(projectDir: File, projectId: String, runtimeId: String, force: Boolean): Int {
         return when (runtimeId) {
             "node" -> {
                 if (!File(projectDir, "package.json").isFile) {
                     RuntimeLogStore.append(this, projectId, "No hay package.json. Se omite npm install.")
+                    0
+                } else if (!force && File(projectDir, "node_modules").isDirectory) {
+                    RuntimeLogStore.append(this, projectId, "node_modules ya existe. Se omite npm install.")
                     0
                 } else {
                     val node = EmbeddedRuntime.nodeBinary(this).absolutePath
@@ -159,6 +163,9 @@ class ProjectRuntimeService : Service() {
                 val pyproject = File(projectDir, "pyproject.toml")
                 if (!requirements.isFile && !pyproject.isFile) {
                     RuntimeLogStore.append(this, projectId, "No hay requirements.txt ni pyproject.toml. Se omite pip install.")
+                    0
+                } else if (!force && File(projectDir, ".python-packages").listFiles()?.isNotEmpty() == true) {
+                    RuntimeLogStore.append(this, projectId, "Las dependencias Python ya están instaladas. Se omite pip install.")
                     0
                 } else {
                     val python = EmbeddedRuntime.pythonBinary(this).absolutePath
