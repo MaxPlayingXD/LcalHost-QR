@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.os.Bundle
 import android.os.Process
 import android.os.StatFs
+import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.PopupMenu
@@ -20,6 +21,8 @@ import java.util.Date
 
 class DeveloperCenterActivity : Activity() {
     private lateinit var content: LinearLayout
+    private lateinit var mainScroll: ScrollView
+    private val sectionViews = linkedMapOf<String, View>()
     private val screenBackground = LhrTheme.BACKGROUND
     private val foreground = LhrTheme.TEXT
     private val muted = LhrTheme.MUTED
@@ -37,13 +40,13 @@ class DeveloperCenterActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(screenBackground)
         }
-        val scroll = ScrollView(this)
+        mainScroll = ScrollView(this)
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(18), dp(18), dp(30))
         }
-        scroll.addView(content)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, -1))
+        mainScroll.addView(content)
+        root.addView(mainScroll, LinearLayout.LayoutParams(-1, -1))
         setContentView(root)
         render()
     }
@@ -58,6 +61,7 @@ class DeveloperCenterActivity : Activity() {
 
     private fun render() {
         content.removeAllViews()
+        sectionViews.clear()
         val navigationButton = actionButton("☰  Menú de navegación") { }
         navigationButton.setOnClickListener { showNavigationMenu(navigationButton) }
         content.addView(navigationButton)
@@ -136,6 +140,21 @@ class DeveloperCenterActivity : Activity() {
         }
         menu.menu.add("Proyectos y archivos").setOnMenuItemClickListener {
             startActivity(Intent(this, MainActivity::class.java)); finish(); true
+        }
+        menu.menu.add("Recursos del sistema").setOnMenuItemClickListener {
+            scrollToSection("Estado del sistema"); true
+        }
+        menu.menu.add("Procesos activos").setOnMenuItemClickListener {
+            scrollToSection("Administrador de procesos"); true
+        }
+        menu.menu.add("Motores Node y Python").setOnMenuItemClickListener {
+            scrollToSection("Runtimes instalados"); true
+        }
+        menu.menu.add("Proyectos").setOnMenuItemClickListener {
+            scrollToSection("Proyectos"); true
+        }
+        menu.menu.add("Actualizaciones").setOnMenuItemClickListener {
+            scrollToSection("Actualizaciones"); true
         }
         menu.menu.add("SQL Studio").setOnMenuItemClickListener {
             val prefs = getSharedPreferences(MainActivity.PREFERENCES_NAME, MODE_PRIVATE)
@@ -279,9 +298,16 @@ class DeveloperCenterActivity : Activity() {
     }
 
     private fun addSection(label: String) {
-        content.addView(text(label, 18f, true, foreground).apply {
+        val section = text(label, 18f, true, foreground).apply {
             setPadding(0, dp(18), 0, dp(7))
-        })
+        }
+        sectionViews[label] = section
+        content.addView(section)
+    }
+
+    private fun scrollToSection(label: String) {
+        val section = sectionViews[label] ?: return
+        mainScroll.post { mainScroll.smoothScrollTo(0, section.top) }
     }
 
     private fun addCard(title: String, body: String) {
