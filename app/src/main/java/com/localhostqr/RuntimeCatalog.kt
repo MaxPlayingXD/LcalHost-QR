@@ -14,20 +14,15 @@ data class RuntimeDescriptor(
     val name: String,
     val description: String,
     val availability: RuntimeAvailability,
-    val executablePath: String? = null
+    val executablePath: String? = null,
+    val version: String? = null
 )
 
-/**
- * Runtime inventory owned by the Android app.
- *
- * Future runtime installers must place binaries inside app-private storage
- * (filesDir/runtimes/...) and validate ABI/permissions before changing status.
- */
 object RuntimeCatalog {
     fun scan(context: Context): List<RuntimeDescriptor> {
-        val root = File(context.filesDir, "runtimes")
-        val node = File(root, "node/bin/node")
-        val python = File(root, "python/bin/python3")
+        val node = EmbeddedRuntime.nodeBinary(context)
+        val python = EmbeddedRuntime.pythonBinary(context)
+        val cppRuntime = File(context.applicationInfo.nativeLibraryDir, "libc++_shared.so")
 
         return listOf(
             RuntimeDescriptor(
@@ -39,24 +34,27 @@ object RuntimeCatalog {
             RuntimeDescriptor(
                 id = "node",
                 name = "Node.js",
-                description = "Motor ARM64 administrado por LocalHost QR para APIs y servidores JavaScript.",
-                availability = if (node.isFile && node.canExecute()) RuntimeAvailability.READY
-                    else RuntimeAvailability.NOT_INSTALLED,
-                executablePath = node.absolutePath
+                description = "Node.js 26.13.0 ARM64 con npm incluido en la APK.",
+                availability = if (node.isFile && node.canExecute() && cppRuntime.isFile)
+                    RuntimeAvailability.READY else RuntimeAvailability.NOT_INSTALLED,
+                executablePath = node.absolutePath,
+                version = "26.13.0"
             ),
             RuntimeDescriptor(
                 id = "python",
                 name = "Python",
-                description = "Motor CPython para scripts, Flask y FastAPI.",
-                availability = if (python.isFile && python.canExecute()) RuntimeAvailability.READY
-                    else RuntimeAvailability.NOT_INSTALLED,
-                executablePath = python.absolutePath
+                description = "CPython 3.14.10 ARM64 con biblioteca estándar y pip.",
+                availability = if (python.isFile && python.canExecute())
+                    RuntimeAvailability.READY else RuntimeAvailability.NOT_INSTALLED,
+                executablePath = python.absolutePath,
+                version = "3.14.10"
             ),
             RuntimeDescriptor(
                 id = "typescript",
                 name = "TypeScript",
-                description = "Toolchain que se habilitará sobre Node.js mediante paquetes locales.",
-                availability = RuntimeAvailability.PLANNED
+                description = "Se ejecuta sobre Node.js y las herramientas instaladas por cada proyecto.",
+                availability = if (node.isFile && node.canExecute())
+                    RuntimeAvailability.READY else RuntimeAvailability.NOT_INSTALLED
             )
         )
     }
