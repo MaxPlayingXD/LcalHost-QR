@@ -37,12 +37,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlin {
-        compilerOptions {
-            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
-        }
-    }
-
     // Exec-form runtimes must be extracted to nativeLibraryDir. Android blocks
     // exec from ordinary app-writable data directories on modern target SDKs.
     packaging {
@@ -64,6 +58,12 @@ android {
 
     sourceSets.getByName("main").jniLibs.srcDir(embeddedJniLibs)
     sourceSets.getByName("main").assets.srcDir(embeddedAssets)
+}
+
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
 }
 
 dependencies {
