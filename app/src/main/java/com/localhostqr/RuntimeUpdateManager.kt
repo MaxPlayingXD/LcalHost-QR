@@ -18,7 +18,7 @@ import java.util.zip.ZipInputStream
 object RuntimeUpdateManager {
     private const val RELEASE_API =
         "https://api.github.com/repos/MaxPlayingXD/LcalHost-QR/releases/latest"
-    private const val BUNDLED_VERSION = "2.0.1-npm.1"
+    private const val BUNDLED_VERSION = "2.0.1-npm.2"
     private const val PREFS = "localhostqr_updates"
 
     fun checkAndInstall(context: Context, force: Boolean, callback: (String) -> Unit) {
