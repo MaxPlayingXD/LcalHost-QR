@@ -208,6 +208,8 @@ class ProjectRuntimeActivity : Activity() {
             Toast.makeText(this, "Selecciona una carpeta primero.", Toast.LENGTH_SHORT).show()
             return null
         }
+        if (operationInProgress) return null
+        operationInProgress = true
         importButton.isEnabled = false
         importButton.text = "Importando proyecto…"
         Thread {
@@ -215,14 +217,18 @@ class ProjectRuntimeActivity : Activity() {
                 val copied = ProjectWorkspace.syncFromTree(this, projectId, uri)
                 workspace = copied.directory
                 runOnUiThread {
+                    operationInProgress = false
                     importButton.text = "Importar / actualizar proyecto"
                     importButton.isEnabled = true
+                    updateRuntimeControls()
                     Toast.makeText(this, "Importados ${copied.filesCopied} archivos · ${copied.bytesCopied / 1024} KB", Toast.LENGTH_LONG).show()
                 }
             } catch (error: Exception) {
                 runOnUiThread {
+                    operationInProgress = false
                     importButton.text = "Importar / actualizar proyecto"
                     importButton.isEnabled = true
+                    updateRuntimeControls()
                     Toast.makeText(this, "Error al importar: ${error.message}", Toast.LENGTH_LONG).show()
                 }
             }
