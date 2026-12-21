@@ -137,6 +137,7 @@ class MainActivity : Activity() {
         content.addView(title("Archivos de la web", 19f))
         folderText = label("Ninguna carpeta seleccionada"); content.addView(folderText)
         content.addView(button("Seleccionar carpeta de este proyecto") { chooseFolder() })
+        content.addView(button("ADMINISTRAR Y EJECUTAR PROYECTO · V2") { openRuntimeManager() })
         content.addView(title("Servidor HTTP", 19f))
         content.addView(label("Puerto (1024–65535)"))
         portInput = edit("8080", "8080", true); content.addView(portInput)
@@ -274,6 +275,17 @@ class MainActivity : Activity() {
         val used = projects.map { it.port }.toSet()
         return (8081..65535).firstOrNull { it !in used } ?: 8080
     }
+    private fun openRuntimeManager() {
+        saveCurrentSettings()
+        val project = current ?: return
+        startActivity(Intent(this, ProjectRuntimeActivity::class.java).apply {
+            putExtra(ProjectRuntimeActivity.EXTRA_PROJECT_ID, project.id)
+            putExtra(ProjectRuntimeActivity.EXTRA_PROJECT_NAME, project.name)
+            putExtra(ProjectRuntimeActivity.EXTRA_TREE_URI, project.folder)
+            putExtra(ProjectRuntimeActivity.EXTRA_PORT, project.port)
+        })
+    }
+
     private fun openDatabaseManager() {
         saveCurrentSettings()
         val project = current ?: return
