@@ -36,7 +36,7 @@ object ProjectWorkspace {
                 throw IllegalArgumentException("El proyecto supera 5 000 archivos o 256 MB.")
             }
             val name = child.name ?: continue
-            if (name == "." || name == ".." || name.contains('/') || name.contains('\\\\')) continue
+            if (name == "." || name == ".." || name.contains('/') || name.indexOf(92.toChar()) >= 0) continue
             if (child.isDirectory) {
                 if (name.lowercase() in ignored) continue
                 val target = File(destination, name).canonicalFile
