@@ -48,7 +48,10 @@ object EmbeddedRuntime {
                     marker.writeText("3.14.10")
                 }
                 require(pythonBinary(context).isFile) { "El ejecutable Python no está empaquetado." }
-                require(File(target, "Lib").isDirectory) { "La biblioteca estándar de Python no está completa." }
+                require(File(target, "lib/python3.14/os.py").isFile) { "La biblioteca estándar de Python no está completa." }
+                require(File(target, "lib/python3.14/site-packages/pip").isDirectory) { "pip no está incluido en el runtime Python." }
+                require(File(target, "lib/python3.14/ensurepip/_bundled").isDirectory) { "ensurepip no está incluido en el runtime Python." }
+                require(File(target, "cacert.pem").isFile) { "Falta el certificado CA para HTTPS." }
                 require(File(context.applicationInfo.nativeLibraryDir, "libpip.so").isFile) { "No está disponible el comando pip." }
                 createCommandLinks(context, "python")
             }
@@ -83,7 +86,7 @@ object EmbeddedRuntime {
                 val packages = File(projectDir, ".python-packages")
                 env["PYTHONHOME"] = pythonRoot.absolutePath
                 env["PYTHONPATH"] = projectDir.absolutePath + File.pathSeparator + packages.absolutePath +
-                    File.pathSeparator + File(pythonRoot, "Lib").absolutePath
+                    File.pathSeparator + File(pythonRoot, "lib/python3.14/site-packages").absolutePath
                 env["PYTHONNOUSERSITE"] = "1"
                 val ca = File(pythonRoot, "cacert.pem")
                 if (ca.isFile) env["SSL_CERT_FILE"] = ca.absolutePath
