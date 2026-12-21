@@ -21,8 +21,8 @@ android {
         applicationId = "com.localhostqr"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "2.0.1"
+        versionCode = 10
+        versionName = "2.0.2"
         ndk {
             // The bundled Node/Python command-line runtimes are AArch64 only.
             abiFilters += listOf("arm64-v8a")
