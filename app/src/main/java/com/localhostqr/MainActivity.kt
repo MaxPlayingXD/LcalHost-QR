@@ -21,6 +21,7 @@ import java.net.NetworkInterface
 import java.util.UUID
 
 class MainActivity : Activity() {
+    companion object { const val PREFERENCES_NAME = "localhostqr_main" }
     private data class Project(val id: String = UUID.randomUUID().toString(), var name: String,
         var folder: String = "", var port: Int = 8080, var hostname: String = "localhostqr",
         var mdns: Boolean = true, var websocket: Boolean = true, var wsPath: String = "/ws")
@@ -57,7 +58,7 @@ class MainActivity : Activity() {
     }
 
     private fun loadProjects() {
-        val prefs = getPreferences(0)
+        val prefs = getSharedPreferences(PREFERENCES_NAME, MODE_PRIVATE)
         val raw = prefs.getString("projects_v2", null)
         if (!raw.isNullOrBlank()) try {
             val array = JSONArray(raw)
@@ -85,7 +86,7 @@ class MainActivity : Activity() {
             put("id", p.id); put("name", p.name); put("folder", p.folder); put("port", p.port)
             put("hostname", p.hostname); put("mdns", p.mdns); put("websocket", p.websocket); put("wsPath", p.wsPath)
         }) }
-        getPreferences(0).edit().putString("projects_v2", array.toString())
+        getSharedPreferences(PREFERENCES_NAME, MODE_PRIVATE).edit().putString("projects_v2", array.toString())
             .putString("selected_project", selectedId).apply()
     }
 
@@ -98,6 +99,9 @@ class MainActivity : Activity() {
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(title("LocalHost QR", 28f))
         content.addView(label("Tus webs, proyectos y servidores locales en un solo lugar."))
+        content.addView(button("Abrir Developer Center · LocalHost QR 2.0") {
+            startActivity(Intent(this, DeveloperCenterActivity::class.java))
+        })
         content.addView(title("MIS PROYECTOS", 18f))
         projectSpinner = Spinner(this); content.addView(projectSpinner)
         content.addView(button("＋ Nuevo proyecto") { createProject() })

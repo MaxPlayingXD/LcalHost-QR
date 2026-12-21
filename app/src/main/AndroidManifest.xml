@@ -13,6 +13,9 @@
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="true">
         <activity
+            android:name=".DeveloperCenterActivity"
+            android:exported="false" />
+        <activity
             android:name=".DatabaseActivity"
             android:exported="false" />
         <activity

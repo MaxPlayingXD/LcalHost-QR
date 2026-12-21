@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "v2.0-foundation" ]
   workflow_dispatch:
 
 permissions:

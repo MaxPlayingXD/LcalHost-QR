@@ -109,6 +109,7 @@ class WebServerService : Service() {
                 } else {
                     projectId = nextProjectId
                 }
+                ProcessStateStore.markStarting(this, projectId, port)
                 startForeground(77, notification("Servidor local activo en el puerto $port"))
                 startServer()
             }
@@ -138,12 +139,16 @@ class WebServerService : Service() {
 
     @Synchronized private fun startServer() {
         if (active.get()) stopSocketOnly()
-        val tree = rootUri ?: return
+        val tree = rootUri ?: run {
+            ProcessStateStore.markFailed(this, projectId, port, "No se seleccionó una carpeta para alojar.")
+            return
+        }
         active.set(true)
         Thread {
             try {
                 val socket = ServerSocket(port, 50, InetAddress.getByName("0.0.0.0"))
                 server = socket
+                ProcessStateStore.markRunning(this, projectId, port, android.os.Process.myPid())
                 if (hostname.isNotBlank()) publishMdns()
                 while (active.get()) {
                     val client = socket.accept()
@@ -159,9 +164,15 @@ class WebServerService : Service() {
                         try { client.close() } catch (_: Exception) {}
                     }
                 }
-            } catch (_: Exception) {
+            } catch (error: Exception) {
                 if (active.get()) {
                     active.set(false)
+                    ProcessStateStore.markFailed(
+                        this,
+                        projectId,
+                        port,
+                        error.message ?: "No se pudo iniciar el servidor."
+                    )
                     stopMdns()
                     stopSelf()
                 }
@@ -706,6 +717,7 @@ class WebServerService : Service() {
 
     private fun stopServer() {
         stopSocketOnly()
+        ProcessStateStore.markStopped(this, projectId)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

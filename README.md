@@ -30,3 +30,11 @@ Pushes to main and manual workflow runs build a debug APK. Download it from **Ac
 
 ## Network limitations
 The phone and client devices must be on the same network and that network must allow device-to-device connections. Some Android hotspot implementations isolate connected clients or block access to the hotspot host; an app cannot bypass those restrictions. The address list shows addresses assigned to the phone, but not every address is necessarily reachable by other devices.
+
+
+## LocalHost QR 2.0 Alpha 01 — Developer Center foundation
+- Adds an in-app Developer Center for project overview, runtime availability, current server process state, and device resource information.
+- Adds an internal runtime catalog. The embedded static HTTP server is available; Node.js and Python are reported as not installed until compatible runtimes are bundled by a later release.
+- Records the lifecycle of the existing HTTP server (starting, running, stopped, failed) for the process dashboard.
+- The new screen is part of the Android APK. It does not require Termux, a browser-based administration panel, or an external service.
+- Node.js/npm/TypeScript, Next.js SSR, and Python execution are not included in this alpha. They require compatible ARM64 runtime packages and separate integration/testing before being advertised as supported.
