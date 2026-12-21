@@ -2,6 +2,7 @@ package com.localhostqr
 
 import android.content.Context
 import java.io.File
+import java.nio.file.Files
 
 object EmbeddedRuntime {
     private const val NODE_ASSET_ROOT = "node-runtime-tools"
@@ -35,6 +36,9 @@ object EmbeddedRuntime {
                 require(nodeBinary(context).isFile) { "El ejecutable Node.js no está empaquetado." }
                 require(nodeNpm(context).isFile) { "El paquete npm no está disponible." }
                 require(nodeCorepack(context).isFile) { "Corepack no está disponible." }
+                require(File(context.applicationInfo.nativeLibraryDir, "libnpm.so").isFile) { "No está disponible el comando npm." }
+                require(File(context.applicationInfo.nativeLibraryDir, "libcorepack.so").isFile) { "No está disponible el comando corepack." }
+                createCommandLinks(context, "node")
             }
             "python" -> {
                 val target = pythonHome(context)
@@ -45,6 +49,8 @@ object EmbeddedRuntime {
                 }
                 require(pythonBinary(context).isFile) { "El ejecutable Python no está empaquetado." }
                 require(File(target, "Lib").isDirectory) { "La biblioteca estándar de Python no está completa." }
+                require(File(context.applicationInfo.nativeLibraryDir, "libpip.so").isFile) { "No está disponible el comando pip." }
+                createCommandLinks(context, "python")
             }
         }
     }
@@ -56,7 +62,7 @@ object EmbeddedRuntime {
         val env = linkedMapOf(
             "HOME" to home.absolutePath,
             "TMPDIR" to temp.absolutePath,
-            "PATH" to "$nativeDir:/system/bin:/system/xbin",
+            "PATH" to "${File(home, "bin").absolutePath}:$nativeDir:/system/bin:/system/xbin",
             "PORT" to port.toString(),
             "HOST" to "0.0.0.0",
             "HOSTNAME" to "0.0.0.0",
@@ -85,6 +91,34 @@ object EmbeddedRuntime {
             }
         }
         return env
+    }
+
+    private fun createCommandLinks(context: Context, runtimeId: String) {
+        val nativeDir = File(context.applicationInfo.nativeLibraryDir)
+        val bin = File(context.filesDir, "embedded/home/bin")
+        if (!bin.exists()) bin.mkdirs()
+        val commands = if (runtimeId == "node") {
+            mapOf(
+                "node" to "libnode_cli.so",
+                "npm" to "libnpm.so",
+                "npx" to "libnpx.so",
+                "corepack" to "libcorepack.so"
+            )
+        } else {
+            mapOf(
+                "python" to "libpython_cli.so",
+                "python3" to "libpython_cli.so",
+                "pip" to "libpip.so",
+                "pip3" to "libpip3.so"
+            )
+        }
+        commands.forEach { (command, nativeName) ->
+            val link = File(bin, command)
+            val target = File(nativeDir, nativeName)
+            require(target.isFile) { "No está disponible $nativeName." }
+            if (Files.isSymbolicLink(link.toPath()) || link.exists()) Files.deleteIfExists(link.toPath())
+            Files.createSymbolicLink(link.toPath(), target.toPath())
+        }
     }
 
     private fun copyAssetTree(context: Context, assetPath: String, destination: File) {
