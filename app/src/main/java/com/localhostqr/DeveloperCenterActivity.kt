@@ -17,7 +17,7 @@ import java.util.Date
 
 class DeveloperCenterActivity : Activity() {
     private lateinit var content: LinearLayout
-    private val background = Color.rgb(248, 250, 252)
+    private val screenBackground = Color.rgb(248, 250, 252)
     private val foreground = Color.rgb(15, 23, 42)
     private val muted = Color.rgb(71, 85, 105)
     private val cardColor = Color.WHITE
@@ -29,7 +29,7 @@ class DeveloperCenterActivity : Activity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(background)
+            setBackgroundColor(screenBackground)
         }
         val scroll = ScrollView(this)
         content = LinearLayout(this).apply {
