@@ -46,7 +46,7 @@ jobs:
           grep -q 'lib/arm64-v8a/libpip.so' apk-contents.txt
           grep -q 'lib/arm64-v8a/libnode.so' apk-contents.txt
           grep -q 'assets/node-runtime-tools/npm/bin/npm-cli.js' apk-contents.txt
-          grep -q 'assets/node-runtime-tools/npm/node_modules/@sigstore/protobuf-specs/dist/__generated__/envelope.js' apk-contents.txt
+          grep -q 'assets/node-runtime-tools/sigstore-generated/envelope.js' apk-contents.txt
           grep -q 'assets/python-runtime-tools/lib/python3.14/os.py' apk-contents.txt
           test -s app/build/outputs/runtime-updates/node-npm-delta.zip
           test -s app/build/outputs/runtime-updates/runtime-update-manifest.json
