@@ -26,6 +26,7 @@ class DeveloperCenterActivity : Activity() {
     private val cardColor = LhrTheme.SURFACE
     private lateinit var updateStatus: TextView
     private var checkingUpdates = false
+    private var runningRuntimeTest = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -91,8 +92,10 @@ class DeveloperCenterActivity : Activity() {
         content.addView(actionButton("Ejecutar autoprueba Node · npm · Python · pip") {
             val prefs = getSharedPreferences(MainActivity.PREFERENCES_NAME, MODE_PRIVATE)
             val projectId = prefs.getString("selected_project", "default") ?: "default"
-            actionButton("Autoprueba en ejecución…") { }.isEnabled = false
+            if (runningRuntimeTest) return@actionButton
+            runningRuntimeTest = true
             RuntimeDiagnostics.run(this, projectId) { result ->
+                runningRuntimeTest = false
                 AlertDialog.Builder(this)
                     .setTitle(if (result.ok) "Motores verificados" else "Se encontraron problemas")
                     .setMessage(result.report)
