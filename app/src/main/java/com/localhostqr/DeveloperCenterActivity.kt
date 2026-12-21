@@ -52,6 +52,10 @@ class DeveloperCenterActivity : Activity() {
         content.addView(text("LocalHost QR 2.0", 27f, true, foreground))
         content.addView(text("Developer Center · Todo administrado desde esta app", 14f, false, muted))
         content.addView(actionButton("Actualizar información") { render() })
+        content.addView(actionButton("Administrar proyectos · runtimes y consola") {
+            startActivity(Intent(this, MainActivity::class.java))
+            finish()
+        })
         content.addView(actionButton("Volver al hosting") {
             startActivity(Intent(this, MainActivity::class.java))
             finish()
@@ -66,7 +70,7 @@ class DeveloperCenterActivity : Activity() {
         addSection("Runtimes instalados")
         RuntimeCatalog.scan(this).forEach { addRuntimeCard(it) }
         content.addView(text(
-            "En esta alpha, el servidor estático es el único motor ejecutable. Node.js y Python aparecen en el catálogo y se instalarán desde el almacenamiento privado de la propia APK en futuras entregas. No se requiere Termux.",
+            "Motores incluidos en la APK ARM64: Node.js 26.13.0 + npm/Corepack y CPython 3.14.10 + biblioteca estándar/pip. La disponibilidad se comprueba en el almacenamiento nativo. Los proyectos se importan al espacio privado y se ejecutan en un servicio en primer plano. No se requiere Termux.",
             12f, false, muted
         ))
 
@@ -93,7 +97,7 @@ class DeveloperCenterActivity : Activity() {
         val projects = readProjects()
         val projectName = projects.optJSONObjectById(state.projectId)?.optString("name")
             ?.takeIf { it.isNotBlank() } ?: state.projectId.ifBlank { "Ninguno" }
-        val staleProcess = state.status == "RUNNING" && state.pid > 0 && state.pid != Process.myPid()
+        val staleProcess = state.status == "RUNNING" && state.pid > 0 && !ProcessStateStore.isProcessAlive(this)
         val statusLabel = when {
             staleProcess -> "Interrumpido: el proceso anterior ya no está activo"
             state.status == "RUNNING" -> "En ejecución"
