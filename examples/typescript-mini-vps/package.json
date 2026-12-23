@@ -1,0 +1,14 @@
+{
+  "name": "typescript-mini-vps",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mini VPS de prueba para LocalHost QR 2.0: servidor HTTP en TypeScript puro, sin dependencias.",
+  "type": "module",
+  "main": "src/server.ts",
+  "scripts": {
+    "start": "node src/server.ts"
+  },
+  "engines": {
+    "node": ">=23.6.0"
+  }
+}
