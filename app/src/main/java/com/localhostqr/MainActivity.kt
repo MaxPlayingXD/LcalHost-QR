@@ -1,7 +1,6 @@
 package com.localhostqr
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -129,23 +128,22 @@ class MainActivity : Activity() {
     }
 
     private fun buildUi() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setBackgroundColor(LhrTheme.BACKGROUND)
-        }
         val scroll = ScrollView(this)
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(LhrTheme.dp(this, 16), LhrTheme.dp(this, 14), LhrTheme.dp(this, 16), LhrTheme.dp(this, 28))
+            setPadding(LhrTheme.dp(this@MainActivity, 16), LhrTheme.dp(this@MainActivity, 14), LhrTheme.dp(this@MainActivity, 16), LhrTheme.dp(this@MainActivity, 28))
         }
 
-        // ── Encabezado ────────────────────────────────────────
+        // ── Encabezado ────────────────────────────────────
         val header = LhrTheme.card(this)
-        header.addView(LhrTheme.heading(this, "LocalHost QR", 26f))
-        header.addView(LhrTheme.label(this, "V2.1 · Mini-VPS local organizado por proyectos: webs estáticas, Node.js y Python con QR de acceso."))
+        header.addView(LhrTheme.label(this,
+            "V2.2 · mini-VPS local organizado por proyectos: webs estáticas, Node.js, Python, base de datos SQL y editor de código, con QR de acceso."))
+        header.addView(LhrTheme.label(this,
+            "Usa el menú (arriba a la derecha) para saltar a Consolas, Archivos, Base de datos, Editor, Espacio y Developer Center."))
         header.addView(button("Abrir Developer Center") { startActivity(Intent(this, DeveloperCenterActivity::class.java)) })
         content.addView(header, cardMargins())
 
-        // ── Proyecto activo ───────────────────────────────────
+        // ── Proyecto activo ───────────────────────────────
         val projectCard = LhrTheme.card(this, "PROYECTO ACTIVO")
         projectSpinner = Spinner(this)
         projectSpinner.background = LhrTheme.field(this)
@@ -161,9 +159,12 @@ class MainActivity : Activity() {
         projectCard.addView(folderText)
         projectCard.addView(button("Seleccionar carpeta de este proyecto") { chooseFolder() })
         projectCard.addView(button("IMPORTAR · EJECUTAR · CONSOLA", LhrTheme.ButtonStyle.PRIMARY) { openRuntimeManager() })
+        projectCard.addView(button("ABRIR ARCHIVOS DEL PROYECTO") {
+            startActivity(Intent(this, FileExplorerActivity::class.java))
+        })
         content.addView(projectCard, cardMargins())
 
-        // ── Servidor ────────────────────────────────────────
+        // ── Servidor ──────────────────────────────────
         val serverCard = LhrTheme.card(this, "SERVIDOR")
         serverCard.addView(LhrTheme.label(this, "Puerto (1024–65535)"))
         portInput = edit("8080", "8080", true); serverCard.addView(portInput)
@@ -178,7 +179,9 @@ class MainActivity : Activity() {
         serverCard.addView(websocketPathInput)
         serverCard.addView(LhrTheme.label(this,
             "WebSocket permite chats, paneles en vivo y juegos multijugador sin servicios externos. Endpoint: ws://IP:PUERTO/ruta?token=SESIÓN."))
-        serverCard.addView(button("BASE DE DATOS SQL Y API") { openDatabaseManager() })
+        serverCard.addView(LhrTheme.row(this,
+            smallButton("Base de datos SQL") { openDatabaseManager() },
+            smallButton("Editor de código") { startActivity(Intent(this, CodeEditorActivity::class.java)) }))
         serverCard.addView(button("GUARDAR CONFIGURACIÓN") { saveCurrentSettings(); toast("Configuración guardada") })
         serverCard.addView(button("INICIAR SERVIDOR", LhrTheme.ButtonStyle.PRIMARY) { startServer() })
         serverCard.addView(button("DETENER SERVIDOR", LhrTheme.ButtonStyle.DANGER) { stopServer() })
@@ -189,7 +192,7 @@ class MainActivity : Activity() {
         serverCard.addView(statusText)
         content.addView(serverCard, cardMargins())
 
-        // ── Conexión y QR ────────────────────────────────────
+        // ── Conexión y QR ───────────────────────────────
         val connectionCard = LhrTheme.card(this, "CONEXIÓN Y CÓDIGO QR")
         connectionCard.addView(LhrTheme.label(this, "Direcciones IP detectadas"))
         addressesText = LhrTheme.label(this, "Buscando direcciones…")
@@ -243,7 +246,8 @@ class MainActivity : Activity() {
         portInput.addTextChangedListener(watcher); hostnameInput.addTextChangedListener(watcher); websocketPathInput.addTextChangedListener(watcher)
         hostnameEnabled.setOnCheckedChangeListener { _, _ -> if (!loadingProject) { saveCurrentSettings(); refreshLocalUrl() } }
         websocketEnabled.setOnCheckedChangeListener { _, _ -> if (!loadingProject) saveCurrentSettings() }
-        scroll.addView(content); root.addView(scroll); setContentView(root)
+        scroll.addView(content)
+        LhrDrawer.install(this, "Proyectos", LhrDrawer.Section.PROJECTS, scroll)
     }
 
     private fun cardMargins(): LinearLayout.LayoutParams = LinearLayout.LayoutParams(-1, -2).apply {
