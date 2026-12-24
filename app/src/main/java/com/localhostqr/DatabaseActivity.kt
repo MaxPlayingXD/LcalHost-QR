@@ -72,7 +72,7 @@ class DatabaseActivity : Activity() {
             )
         }
 
-        // ─── SQL EDITOR ────────────────────────────────────
+        // ── SQL EDITOR ────────────────────────────────────────
         val editorCard = LhrTheme.card(this, "SQL EDITOR · PEGA Y EJECUTA")
         editorCard.addView(LhrTheme.label(this,
             "Pega un script SQL completo o escribe una consulta. LocalHost QR separa las instrucciones y las ejecuta en una transacción, como el SQL editor de Supabase."))
@@ -101,7 +101,7 @@ class DatabaseActivity : Activity() {
         editorCard.addView(tabScroll)
         content.addView(editorCard, cardMargins())
 
-        // ─── RESULTADOS ────────────────────────────────────
+        // ── RESULTADOS ────────────────────────────────────────
         val resultsCard = LhrTheme.card(this, "RESULTADOS")
         statusText = LhrTheme.label(this, "Ejecuta una consulta para ver resultados.")
         resultsCard.addView(statusText)
@@ -109,7 +109,7 @@ class DatabaseActivity : Activity() {
         resultsCard.addView(resultsContainer)
         content.addView(resultsCard, cardMargins())
 
-        // ─── EXPLORADOR ────────────────────────────────────
+        // ── EXPLORADOR ────────────────────────────────────────
         val explorerCard = LhrTheme.card(this, "EXPLORADOR DE TABLAS")
         tablesText = LhrTheme.label(this, "Cargando tablas…")
         explorerCard.addView(tablesText)
@@ -119,7 +119,7 @@ class DatabaseActivity : Activity() {
         explorerCard.addView(editorButton("Actualizar tablas") { refreshTables() })
         content.addView(explorerCard, cardMargins())
 
-        // ─── API HTTP Y SEGURIDAD ──────────────────────────
+        // ── API HTTP Y SEGURIDAD ──────────────────────────────
         val apiCard = LhrTheme.card(this, "API HTTP Y SEGURIDAD")
         apiCard.addView(LhrTheme.label(this,
             if (apiBase.isBlank()) "Inicia el servidor para obtener la dirección de la API." else "API: " + apiBase + "/__api/v1"))
@@ -133,14 +133,14 @@ class DatabaseActivity : Activity() {
         apiCard.addView(editorButton("Ver y revocar tokens") { showTokens() })
         content.addView(apiCard, cardMargins())
 
-        // ─── USUARIOS ──────────────────────────────────────
+        // ── USUARIOS ──────────────────────────────────────────
         val usersCard = LhrTheme.card(this, "USUARIOS Y SESIONES")
         usersCard.addView(LhrTheme.label(this,
             "Las webs pueden registrar usuarios e iniciar sesión mediante la API. Las contraseñas se guardan con PBKDF2 y las sesiones expiran en 7 días."))
         usersCard.addView(editorButton("Ver usuarios registrados") { showUsers() })
         content.addView(usersCard, cardMargins())
 
-        // ─── ALMACENAMIENTO ────────────────────────────────
+        // ── ALMACENAMIENTO ────────────────────────────────────
         val storageCard = LhrTheme.card(this, "ALMACENAMIENTO DEL PROYECTO")
         storageText = LhrTheme.label(this, "Cargando archivos…")
         storageCard.addView(storageText)
@@ -230,7 +230,7 @@ class DatabaseActivity : Activity() {
         }
     }
 
-    // ─── Ejecución y resultados ────────────────────────────────
+    // ── Ejecución y resultados ─────────────────────────────────
 
     private fun executeSql() {
         val sql = sqlEditor.source()
@@ -346,7 +346,7 @@ class DatabaseActivity : Activity() {
         return text
     }
 
-    // ─── Dashboard, explorador y utilidades (conservados) ──────
+    // ── Dashboard, explorador y utilidades (conservados) ───────
 
     private fun refreshDashboard() {
         try {
@@ -372,7 +372,7 @@ class DatabaseActivity : Activity() {
 
     private fun inspectTableSchema(table: String) {
         try {
-            val safe = table.replace("\"".repeat(0) + "\"", "\"\"")
+            val safe = table.replace("\"", "\"\"")
             val columns = database.runSql("PRAGMA table_info(\"" + safe + "\")")
             val indexes = database.runSql("PRAGMA index_list(\"" + safe + "\")")
             val schema = JSONObject()
