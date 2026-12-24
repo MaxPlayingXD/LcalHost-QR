@@ -33,6 +33,7 @@ class ProjectRuntimeService : Service() {
     @Volatile private var activePid: Int = 0
     @Volatile private var stopRequested = false
     @Volatile private var activeProjectId = ""
+    @Volatile private var scriptEnvironment: Map<String, String> = emptyMap()
 
     override fun onCreate() {
         super.onCreate()
@@ -86,8 +87,12 @@ class ProjectRuntimeService : Service() {
                             return@Thread
                         }
                         if (installExit != 0) {
+                            RuntimeLogStore.append(this, projectId,
+                                "AYUDA: revisa el final del registro de npm. Si el fallo es un postinstall nativo " +
+                                    "(esbuild, rollup, node-gyp), ese paquete necesita binarios que este Android puede " +
+                                    "bloquear; prueba con --ignore-scripts o usa un proyecto sin dependencias nativas.")
                             ProcessStateStore.markFailed(this, projectId, runtimeId, port,
-                                "La instalación de dependencias terminó con código $installExit.")
+                                "La instalación de dependencias terminó con código $installExit. Revisa la consola.")
                             return@Thread
                         }
                         if (installingOnly) {
@@ -98,7 +103,8 @@ class ProjectRuntimeService : Service() {
 
                         prepareFrameworkCompatibility(projectDir, runtimeId, framework, projectId)
                         ProcessStateStore.markStarting(this, projectId, runtimeId, port)
-                        val command = buildStartCommand(projectDir, runtimeId, framework, entry, args, port)
+                        scriptEnvironment = emptyMap()
+                        val command = buildStartCommand(projectDir, projectId, runtimeId, framework, entry, args, port)
                         RuntimeLogStore.append(this, projectId, "Ejecutando: " + command.joinToString(" "))
                         val builder = ProcessBuilder(command)
                             .directory(projectDir)
@@ -106,6 +112,7 @@ class ProjectRuntimeService : Service() {
                         builder.environment().putAll(
                             EmbeddedRuntime.processEnvironment(this, runtimeId, projectDir, port)
                         )
+                        builder.environment().putAll(scriptEnvironment)
                         val child = builder.start()
                         activeProcess = child
                         activePid = findRuntimePid(projectDir, runtimeId)
@@ -182,18 +189,40 @@ class ProjectRuntimeService : Service() {
                     val node = EmbeddedRuntime.nodeBinary(this).absolutePath
                     val npm = EmbeddedRuntime.nodeNpm(this).absolutePath
                     val corepack = EmbeddedRuntime.nodeCorepack(this).absolutePath
+                    // Los postinstall de paquetes nativos (esbuild, rollup, node-gyp)
+                    // pueden fallar en Android porque validan sus binarios ejecutándolos
+                    // y el sistema bloquea exec desde los datos de la app. Se intenta la
+                    // instalación normal y, si un postinstall la tira, se repite con
+                    // --ignore-scripts; después NpmBinShebangPatcher y EsbuildAndroidRepair
+                    // dejan el árbol listo para ejecutarse sin shell.
+                    val installEnv = EmbeddedRuntime.processEnvironment(this, runtimeId, projectDir, 0)
+                        .toMutableMap()
+                    installEnv["ESBUILD_BINARY_PATH"] =
+                        EsbuildAndroidRepair.expectedBinaryPath(projectDir).absolutePath
                     when {
                         File(projectDir, "pnpm-lock.yaml").isFile ->
                             runLoggedCommand(listOf(node, corepack, "pnpm", "install"),
-                                projectDir, projectId, runtimeId, "corepack pnpm install")
+                                projectDir, projectId, runtimeId, "corepack pnpm install", installEnv)
                         File(projectDir, "yarn.lock").isFile ->
                             runLoggedCommand(listOf(node, corepack, "yarn", "install"),
-                                projectDir, projectId, runtimeId, "corepack yarn install")
-                        else ->
-                            runLoggedCommand(
+                                projectDir, projectId, runtimeId, "corepack yarn install", installEnv)
+                        else -> {
+                            var exit = runLoggedCommand(
                                 listOf(node, npm, "install", "--no-audit", "--no-fund"),
-                                projectDir, projectId, runtimeId, "npm install"
+                                projectDir, projectId, runtimeId, "npm install", installEnv
                             )
+                            if (exit != 0) {
+                                RuntimeLogStore.append(this, projectId,
+                                    "Reintento con --ignore-scripts: los scripts postinstall nativos no son fiables en Android.")
+                                exit = runLoggedCommand(
+                                    listOf(node, npm, "install", "--no-audit", "--no-fund", "--ignore-scripts"),
+                                    projectDir, projectId, runtimeId, "npm install --ignore-scripts", installEnv
+                                )
+                            }
+                            exit
+                        }
+                    }.also { exit ->
+                        if (exit == 0) postInstallRepair(projectDir, projectId, runtimeId)
                     }
                 }
             }
@@ -230,6 +259,35 @@ class ProjectRuntimeService : Service() {
         }
     }
 
+    /** Parchea shebangs y deja esbuild listo para Android tras una instalación correcta. */
+    private fun postInstallRepair(projectDir: File, projectId: String, runtimeId: String) {
+        if (runtimeId != "node") return
+        val nodeFile = EmbeddedRuntime.nodeBinary(this)
+        val patched = NpmBinShebangPatcher.patch(
+            projectDir,
+            nodeFile,
+            EmbeddedRuntime.pythonBinary(this)
+        ) { line -> RuntimeLogStore.append(this, projectId, line) }
+        if (patched == 0) {
+            RuntimeLogStore.append(this, projectId,
+                "Shebangs de node_modules verificados (ninguno necesitó cambios).")
+        }
+        EsbuildAndroidRepair.repair(
+            projectDir,
+            nodeFile,
+            EmbeddedRuntime.nodeNpm(this),
+            runCommand = { command, extraEnv, label ->
+                runLoggedCommand(command, projectDir, projectId, runtimeId, label,
+                    if (extraEnv.isEmpty()) {
+                        EmbeddedRuntime.processEnvironment(this, runtimeId, projectDir, 0)
+                    } else {
+                        EmbeddedRuntime.processEnvironment(this, runtimeId, projectDir, 0) + extraEnv
+                    })
+            },
+            log = { line -> RuntimeLogStore.append(this, projectId, line) }
+        )
+    }
+
     private fun prepareFrameworkCompatibility(
         projectDir: File,
         runtimeId: String,
@@ -262,6 +320,7 @@ class ProjectRuntimeService : Service() {
 
     private fun buildStartCommand(
         projectDir: File,
+        projectId: String,
         runtimeId: String,
         framework: String,
         entry: String,
@@ -270,11 +329,28 @@ class ProjectRuntimeService : Service() {
     ): List<String> {
         require(entry.isNotBlank()) { "No se encontró un punto de entrada para ejecutar el proyecto." }
         if (runtimeId == "node" && args.size >= 2 && args[0] == "__npm_script__") {
+            val scriptName = args[1]
+            val resolved = NpmScriptResolver.resolve(
+                projectDir,
+                scriptName,
+                EmbeddedRuntime.nodeBinary(this),
+                port
+            ) { line -> RuntimeLogStore.append(this, projectId, line) }
+            if (resolved != null) {
+                RuntimeLogStore.append(this, projectId,
+                    "Script \"$scriptName\" resuelto sin shell (compatible con la política W^X de Android): " +
+                        resolved.command.joinToString(" "))
+                resolved.extraEnv.forEach { (key, value) ->
+                    RuntimeLogStore.append(this, projectId, "  entorno del script: $key=$value")
+                }
+                scriptEnvironment = resolved.extraEnv
+                return resolved.command
+            }
             return listOf(
                 EmbeddedRuntime.nodeBinary(this).absolutePath,
                 EmbeddedRuntime.nodeNpm(this).absolutePath,
                 "run",
-                args[1]
+                scriptName
             )
         }
         val entryFile = File(projectDir, entry).canonicalFile

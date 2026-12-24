@@ -104,6 +104,11 @@ object EmbeddedRuntime {
                 env["npm_config_fund"] = "false"
                 env["npm_config_script_shell"] = "/system/bin/sh"
                 env["NODE_OPTIONS"] = "--max-old-space-size=768"
+                // esbuild en Android: si el binario nativo @esbuild/android-arm64
+                // está instalado, la API JS debe lanzar ese binario (la resolución
+                // estándar de esbuild no contempla process.platform = "android").
+                val esbuildBinary = File(projectDir, "node_modules/@esbuild/android-arm64/bin/esbuild")
+                if (esbuildBinary.isFile) env["ESBUILD_BINARY_PATH"] = esbuildBinary.absolutePath
             }
             "python" -> {
                 val pythonRoot = pythonHome(context)
