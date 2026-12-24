@@ -2,6 +2,14 @@
 
 Android app to host a selected website folder over the local network, detect local IPv4 addresses, preview the site, and create QR codes for either the hosted site or a custom URL.
 
+## What's new in 2.2.0 (v2 stable line)
+- Complete interface redesign around a hamburger menu in the top-right corner: Proyectos, Consolas, Base de datos, Archivos, Editor de código, Espacio y consumo and Developer Center are one tap away from every screen.
+- New SQL Studio (Supabase-style): paste SQL, tap EJECUTAR, see the results grid — with syntax highlighting, template pills, query tabs and a red error panel. API tokens, users and project storage keep working as before.
+- New built-in code editor: open any project file with line numbers and syntax highlighting (JS/TS, HTML, CSS, JSON, SQL, Python, Markdown), edit and save it on the device.
+- New local file explorer for the app's private storage (workspaces per project): create/rename/delete files and folders and open files directly in the editor.
+- New Espacio y consumo screen: per-project and per-folder disk usage with bars (including node_modules), live runtime process status and console log cleanup.
+- New Consolas screen: every project's runtime status at a glance with one-tap access to its live console.
+
 ## What's new in 2.1.0 (v2 stable line)
 - `npm install` no longer fails with exit code 1 on esbuild postinstall: resilient `--ignore-scripts` retry plus a dedicated Android repair that guarantees `@esbuild/android-arm64` and wires `ESBUILD_BINARY_PATH` into every esbuild copy. See [docs/V2_NPM_INSTALL.md](docs/V2_NPM_INSTALL.md).
 - `npm run <script>` now resolves simple scripts without a shell (`vite`, `next`, `node file.ts`…), so projects start even where Android blocks `execve` from app data; Vite/Next get the project port and `0.0.0.0` host injected so the QR matches the real server.
@@ -13,7 +21,6 @@ Android app to host a selected website folder over the local network, detect loc
 - Start and stop an embedded HTTP server.
 - Detect IPv4 addresses assigned to the phone.
 - Generate a QR code for the local site or any custom URL.
-- Open a local preview and copy the URL.
 - Keep the server running with a foreground notification and stop it directly from that notification.
 - Bound incoming connections and requests to protect the phone from overload.
 

@@ -17,13 +17,23 @@ This branch is isolated from the stable release.
 ## Runtime limits
 
 - Runtime bundles target **arm64-v8a only**; 32-bit ARM and x86 devices are not included in this build.
-- Vite/esbuild installs are repaired for Android (see docs/V2_NPM_INSTALL.md); on devices that enforce the W^X policy the native binary may still be unavailable at runtime and projects may need esbuild-wasm.
+- Vite/esbuild installs are repaired for Android (see docs/V2_NPM_INSTALL.md). Verified on a real device in 2.1.0: both a TypeScript project and a Vite project install and serve with the native esbuild binary. The esbuild-wasm fallback remains only as a last resort for devices that still block the repaired binary.
 - Next.js has no Android native Turbopack binding; the manager attempts a Babel/Webpack fallback. Projects that force SWC/Turbopack or require unsupported native addons may still fail.
 - FastAPI is detected but deliberately not auto-started because common FastAPI installs require pydantic-core native extensions. Flask, Django and pure-Python projects are the realistic embedded Python targets.
 - Python packages that require compiling native C/Rust extensions on-device are not supported unless a compatible Android ARM64 wheel exists.
 - Node packages relying on unsupported native addons or Linux/glibc binaries may fail on Android.
 - Development servers use the device's LAN interface; Android battery restrictions, Wi-Fi isolation and firewall behavior may affect availability.
 - HTTP/WebSocket remain unencrypted; use only on trusted local networks.
+
+## Interface (2.2.0)
+
+- Reusable right-side hamburger menu on every main screen (top-right button, slide-in panel, no external navigation dependency).
+- Sections: Proyectos, Consolas, Base de datos (SQL Studio), Archivos, Editor de código, Espacio y consumo, Developer Center.
+- SQL Studio: CodeEditorView in SQL mode with line numbers and keyword highlighting, template pills, query tabs, results grid with per-cell copy dialog and a red error panel.
+- Code editor: line-number gutter, JS/TS/HTML/CSS/JSON/SQL/Python/Markdown highlighting, save with unsaved-changes guard, open via file explorer picker or create new.
+- File explorer: root is the app's private files dir (workspaces per project), folder-first listing, create/delete/rename, pick mode returns a path to the editor.
+- Espacio y consumo: recursive disk usage per folder/project (depth-capped), node_modules breakdown, live ProcessStateStore status, log cleanup.
+- All screens remain programmatic Kotlin UI (no XML layouts), styled through LhrTheme.
 
 ## Validation status
 
