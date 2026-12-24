@@ -1,25 +1,43 @@
 package com.localhostqr
 
+import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
 
 /**
- * Shared Supabase-inspired mobile dashboard palette: charcoal surfaces,
- * understated borders, readable secondary text and restrained green accents.
+ * Paleta compartida del panel LocalHost QR: superficies carbón, texto siempre
+ * claro y verde reservado a indicadores (secciones, estados, bordes). Regla
+ * dura del tema: ningún texto negro sobre verde ni texto oscuro sobre fondos
+ * oscuros; los botones primarios usan superficie clara con texto oscuro para
+ * máxima legibilidad.
  */
 object LhrTheme {
-    val BACKGROUND = Color.rgb(17, 19, 18)
-    val SURFACE = Color.rgb(24, 28, 26)
-    val SURFACE_RAISED = Color.rgb(31, 36, 33)
-    val BORDER = Color.rgb(48, 56, 51)
-    val TEXT = Color.rgb(237, 239, 237)
-    val MUTED = Color.rgb(157, 167, 160)
+    // Superficies
+    val BACKGROUND = Color.rgb(16, 20, 18)
+    val SURFACE = Color.rgb(23, 28, 25)
+    val SURFACE_RAISED = Color.rgb(32, 39, 35)
+    val BORDER = Color.rgb(52, 63, 57)
+
+    // Texto (siempre claro sobre superficies oscuras)
+    val TEXT = Color.rgb(243, 246, 244)
+    val MUTED = Color.rgb(176, 186, 179)
+
+    // Acentos
     val ACCENT = Color.rgb(62, 207, 142)
     val ACCENT_DARK = Color.rgb(16, 46, 33)
-    val DANGER = Color.rgb(241, 104, 104)
+    val WARNING = Color.rgb(236, 184, 92)
+    val DANGER = Color.rgb(246, 116, 116)
+    val ON_TINT = Color.rgb(12, 22, 17)
+    val PRIMARY_BUTTON = Color.rgb(235, 241, 237)
+
+    enum class ButtonStyle { PRIMARY, SECONDARY, DANGER }
 
     fun dp(context: Context, value: Int): Int =
         (value * context.resources.displayMetrics.density).toInt()
@@ -27,27 +45,114 @@ object LhrTheme {
     fun panel(context: Context, raised: Boolean = false): GradientDrawable =
         GradientDrawable().apply {
             setColor(if (raised) SURFACE_RAISED else SURFACE)
-            cornerRadius = dp(context, 14).toFloat()
+            cornerRadius = dp(context, 16).toFloat()
             setStroke(dp(context, 1), BORDER)
         }
 
     fun field(context: Context): GradientDrawable =
         GradientDrawable().apply {
             setColor(SURFACE_RAISED)
-            cornerRadius = dp(context, 10).toFloat()
+            cornerRadius = dp(context, 12).toFloat()
             setStroke(dp(context, 1), BORDER)
         }
 
-    fun styleButton(context: Context, button: Button, primary: Boolean = false) {
+    /** Píldora de estado: fondo oscuro con borde del color indicado. */
+    fun pill(context: Context, color: Int): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(SURFACE_RAISED)
+            cornerRadius = dp(context, 20).toFloat()
+            setStroke(dp(context, 1), color)
+        }
+
+    /** Color legible asociado a cada estado del runtime. */
+    fun statusColor(status: String): Int = when (status) {
+        "RUNNING" -> ACCENT
+        "STARTING", "INSTALLING" -> WARNING
+        "FAILED" -> DANGER
+        else -> MUTED
+    }
+
+    fun card(context: Context, title: String? = null): LinearLayout {
+        val container = LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            background = panel(context)
+            setPadding(dp(context, 16), dp(context, 14), dp(context, 16), dp(context, 16))
+        }
+        if (!title.isNullOrBlank()) container.addView(sectionLabel(context, title))
+        return container
+    }
+
+    fun sectionLabel(context: Context, value: String): TextView = TextView(context).apply {
+        text = value
+        textSize = 12.5f
+        setTextColor(ACCENT)
+        setTypeface(null, Typeface.BOLD)
+        letterSpacing = 0.06f
+        setPadding(0, dp(context, 10), 0, dp(context, 6))
+    }
+
+    fun heading(context: Context, value: String, size: Float = 26f): TextView = TextView(context).apply {
+        text = value
+        textSize = size
+        setTextColor(TEXT)
+        setTypeface(null, Typeface.BOLD)
+        setPadding(0, dp(context, 4), 0, dp(context, 2))
+    }
+
+    fun label(context: Context, value: String): TextView = TextView(context).apply {
+        text = value
+        textSize = 13.5f
+        setTextColor(MUTED)
+        setPadding(0, dp(context, 6), 0, dp(context, 4))
+    }
+
+    fun value(context: Context, value: String, size: Float = 14.5f): TextView = TextView(context).apply {
+        text = value
+        textSize = size
+        setTextColor(TEXT)
+        setPadding(0, dp(context, 2), 0, dp(context, 2))
+    }
+
+    fun check(context: Context, textValue: String): CheckBox = CheckBox(context).apply {
+        this.text = textValue
+        setTextColor(TEXT)
+        textSize = 14f
+        buttonTintList = android.content.res.ColorStateList.valueOf(ACCENT)
+        setPadding(dp(context, 2), dp(context, 6), dp(context, 2), dp(context, 6))
+    }
+
+    fun styleButton(context: Context, button: Button, primary: Boolean) {
+        styleButton(context, button, if (primary) ButtonStyle.PRIMARY else ButtonStyle.SECONDARY)
+    }
+
+    fun styleButton(context: Context, button: Button, style: ButtonStyle = ButtonStyle.SECONDARY) {
         button.isAllCaps = false
         button.textSize = 14f
         button.setPadding(dp(context, 16), dp(context, 11), dp(context, 16), dp(context, 11))
         button.background = GradientDrawable().apply {
-            setColor(if (primary) ACCENT_DARK else SURFACE_RAISED)
-            cornerRadius = dp(context, 10).toFloat()
-            setStroke(dp(context, 1), if (primary) ACCENT else BORDER)
+            cornerRadius = dp(context, 12).toFloat()
+            when (style) {
+                ButtonStyle.PRIMARY -> {
+                    setColor(PRIMARY_BUTTON)
+                    setStroke(dp(context, 1), PRIMARY_BUTTON)
+                }
+                ButtonStyle.DANGER -> {
+                    setColor(SURFACE_RAISED)
+                    setStroke(dp(context, 1), DANGER)
+                }
+                ButtonStyle.SECONDARY -> {
+                    setColor(SURFACE_RAISED)
+                    setStroke(dp(context, 1), BORDER)
+                }
+            }
         }
-        button.setTextColor(if (primary) ACCENT else TEXT)
+        button.setTextColor(
+            when (style) {
+                ButtonStyle.PRIMARY -> ON_TINT
+                ButtonStyle.DANGER -> DANGER
+                ButtonStyle.SECONDARY -> TEXT
+            }
+        )
         button.minHeight = dp(context, 44)
         button.stateListAnimator = null
     }
@@ -57,5 +162,24 @@ object LhrTheme {
         edit.setHintTextColor(MUTED)
         edit.background = field(context)
         edit.setPadding(dp(context, 12), dp(context, 10), dp(context, 12), dp(context, 10))
+    }
+
+    /** Diálogos oscuros independientes del tema claro del sistema. */
+    fun dialog(context: Context): AlertDialog.Builder =
+        AlertDialog.Builder(context, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+
+    /** Fila compacta de elementos en un LinearLayout horizontal. */
+    fun row(context: Context, vararg views: android.view.View): LinearLayout {
+        val container = LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            setPadding(0, dp(context, 4), 0, dp(context, 4))
+        }
+        views.forEachIndexed { index, view ->
+            container.addView(view, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                val margin = dp(context, if (index == 0) 0 else 6)
+                marginStart = margin
+            })
+        }
+        return container
     }
 }

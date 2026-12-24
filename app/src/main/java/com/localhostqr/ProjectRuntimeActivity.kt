@@ -88,59 +88,82 @@ class ProjectRuntimeActivity : Activity() {
         val scroll = ScrollView(this)
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(16), dp(18), dp(28))
+            setPadding(dp(16), dp(14), dp(16), dp(28))
         }
-        content.addView(text("Administrador de proyectos", 25f, true))
-        content.addView(text("V2.01 · " + projectName + " · ejecución local", 14f, false))
-        content.addView(section("Carpeta del proyecto"))
-        folderLabel = text("Ninguna carpeta seleccionada", 13f, false)
-        content.addView(folderLabel)
-        content.addView(button("Seleccionar carpeta") { chooseFolder() })
-        importButton = button("Importar / actualizar proyecto") { importWorkspace() }
-        content.addView(importButton)
 
-        content.addView(section("Detección automática"))
-        analysisLabel = text("Selecciona una carpeta para analizar el proyecto.", 14f, false)
-        content.addView(analysisLabel)
-        content.addView(button("Volver a analizar") { analyse() })
-        runtimeLabel = text("Comprobando runtimes incluidos…", 13f, false)
-        content.addView(runtimeLabel)
+        // ── Encabezado y estado ──────────────────────────────
+        val header = LhrTheme.card(this)
+        header.addView(LhrTheme.heading(this, projectName, 24f))
+        header.addView(LhrTheme.label(this, "V2.1 · Runtime local · mini-VPS"))
+        statusLabel = LhrTheme.value(this, "Estado: comprobando…", 14f)
+        statusLabel.setPadding(dp(12), dp(8), dp(12), dp(8))
+        statusLabel.background = LhrTheme.pill(this, LhrTheme.MUTED)
+        header.addView(statusLabel)
+        content.addView(header, cardMargins())
 
-        content.addView(section("Ejecución"))
-        content.addView(text("Puerto: $port · el servidor se enlaza a 0.0.0.0 para que otros dispositivos de la red puedan conectarse.", 13f, false))
+        // ── Carpeta del proyecto ─────────────────────────────
+        val folderCard = LhrTheme.card(this, "CARPETA DEL PROYECTO")
+        folderLabel = LhrTheme.label(this, "Ninguna carpeta seleccionada")
+        folderCard.addView(folderLabel)
+        folderCard.addView(button("Seleccionar carpeta") { chooseFolder() })
+        importButton = button("Importar / actualizar proyecto", LhrTheme.ButtonStyle.PRIMARY) { importWorkspace() }
+        folderCard.addView(importButton)
+        content.addView(folderCard, cardMargins())
+
+        // ── Detección automática ─────────────────────────────
+        val analysisCard = LhrTheme.card(this, "ANÁLISIS DEL PROYECTO")
+        analysisLabel = LhrTheme.label(this, "Selecciona una carpeta para analizar el proyecto.")
+        analysisCard.addView(analysisLabel)
+        analysisCard.addView(button("Volver a analizar") { analyse() })
+        runtimeLabel = LhrTheme.label(this, "Comprobando runtimes incluidos…")
+        analysisCard.addView(runtimeLabel)
+        content.addView(analysisCard, cardMargins())
+
+        // ── Ejecución ────────────────────────────────────────
+        val runtimeCard = LhrTheme.card(this, "EJECUCIÓN")
+        runtimeCard.addView(LhrTheme.label(this, "Puerto: $port · el servidor se enlaza a 0.0.0.0 para que otros dispositivos de la red puedan conectarse."))
         installButton = button("Instalar / actualizar dependencias") { launchRuntime(ProjectRuntimeService.ACTION_INSTALL) }
-        content.addView(installButton)
-        startButton = button("INICIAR PROYECTO") { launchRuntime(ProjectRuntimeService.ACTION_START) }
-        content.addView(startButton)
-        content.addView(button("DETENER PROYECTO") { stopProject() })
-        statusLabel = text("Estado: detenido", 14f, true)
-        content.addView(statusLabel)
+        runtimeCard.addView(installButton)
+        startButton = button("INICIAR PROYECTO", LhrTheme.ButtonStyle.PRIMARY) { launchRuntime(ProjectRuntimeService.ACTION_START) }
+        runtimeCard.addView(startButton)
+        runtimeCard.addView(button("DETENER PROYECTO", LhrTheme.ButtonStyle.DANGER) { stopProject() })
+        content.addView(runtimeCard, cardMargins())
 
-        content.addView(section("Dirección y acceso"))
-        urlLabel = text("La dirección aparecerá cuando el dispositivo tenga una IP de red.", 14f, false)
-        content.addView(urlLabel)
-        content.addView(button("Actualizar dirección y QR") { refreshUrlAndQr() })
+        // ── Dirección y acceso ───────────────────────────────
+        val accessCard = LhrTheme.card(this, "DIRECCIÓN Y ACCESO")
+        urlLabel = LhrTheme.value(this, "La dirección aparecerá cuando el dispositivo tenga una IP de red.")
+        accessCard.addView(urlLabel)
+        accessCard.addView(button("Actualizar dirección y QR") { refreshUrlAndQr() })
         qrImage = ImageView(this).apply {
             adjustViewBounds = true
             scaleType = ImageView.ScaleType.FIT_CENTER
-            setPadding(dp(16), dp(16), dp(16), dp(16))
+            setPadding(dp(10), dp(10), dp(10), dp(10))
         }
-        content.addView(qrImage, LinearLayout.LayoutParams(-1, dp(260)))
-        content.addView(button("Abrir proyecto en vista previa") { openPreview() })
+        accessCard.addView(qrImage, LinearLayout.LayoutParams(-1, dp(300)))
+        accessCard.addView(button("Abrir proyecto en vista previa") { openPreview() })
+        content.addView(accessCard, cardMargins())
 
-        content.addView(section("Consola del proyecto"))
-        content.addView(button("Actualizar consola") { refreshConsole() })
-        consoleLabel = text("Los mensajes del proceso aparecerán aquí.", 12f, false).apply {
+        // ── Consola ──────────────────────────────────────────
+        val consoleCard = LhrTheme.card(this, "CONSOLA DEL PROYECTO")
+        consoleCard.addView(button("Actualizar consola") { refreshConsole() })
+        consoleLabel = LhrTheme.label(this, "Los mensajes del proceso aparecerán aquí.").apply {
+            textSize = 11.5f
+            setTextColor(LhrTheme.TEXT)
             setTextIsSelectable(true)
             background = LhrTheme.panel(this@ProjectRuntimeActivity, raised = true)
             setPadding(dp(12), dp(12), dp(12), dp(12))
             typeface = android.graphics.Typeface.MONOSPACE
         }
-        content.addView(consoleLabel)
+        consoleCard.addView(consoleLabel)
+        content.addView(consoleCard, cardMargins())
 
         scroll.addView(content)
         root.addView(scroll, LinearLayout.LayoutParams(-1, -1))
         setContentView(root)
+    }
+
+    private fun cardMargins(): LinearLayout.LayoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+        setMargins(0, dp(10), 0, 0)
     }
 
     private fun analyse() {
@@ -350,6 +373,8 @@ class ProjectRuntimeActivity : Activity() {
         val state = ProcessStateStore.snapshot(this)
         if (state.projectId != projectId) {
             statusLabel.text = "Estado: Este proyecto no tiene un proceso registrado."
+            statusLabel.setTextColor(LhrTheme.MUTED)
+            statusLabel.background = LhrTheme.pill(this, LhrTheme.MUTED)
             refreshUrlAndQr()
             return
         }
@@ -361,7 +386,10 @@ class ProjectRuntimeActivity : Activity() {
             "STOPPED" -> if (state.lastError.isNotBlank()) "Detenido · ${state.lastError}" else "Detenido"
             else -> state.status
         }
+        val color = LhrTheme.statusColor(state.status)
         statusLabel.text = "Estado: $text"
+        statusLabel.setTextColor(color)
+        statusLabel.background = LhrTheme.pill(this, color)
         if (state.projectId == projectId) refreshConsole()
         refreshUrlAndQr()
     }
@@ -418,27 +446,21 @@ class ProjectRuntimeActivity : Activity() {
             webViewClient = WebViewClient()
             loadUrl("http://127.0.0.1:$port/")
         }
-        AlertDialog.Builder(this).setTitle("Vista previa · $projectName")
+        LhrTheme.dialog(this).setTitle("Vista previa · $projectName")
             .setView(web).setPositiveButton("Cerrar", null).show()
     }
 
-    private fun section(value: String) = text(value.uppercase(), 13f, true).apply {
-        setTextColor(LhrTheme.ACCENT)
-        setPadding(0, dp(22), 0, dp(8))
+    private fun section(value: String) = LhrTheme.sectionLabel(this, value.uppercase())
+
+    private fun text(value: String, size: Float, bold: Boolean) = if (bold) {
+        LhrTheme.value(this, value, size)
+    } else {
+        LhrTheme.label(this, value).apply { textSize = size }
     }
 
-    private fun text(value: String, size: Float, bold: Boolean) = TextView(this).apply {
+    private fun button(value: String, style: LhrTheme.ButtonStyle = LhrTheme.ButtonStyle.SECONDARY, action: () -> Unit) = Button(this).apply {
         text = value
-        textSize = size
-        setTextColor(if (bold) LhrTheme.TEXT else LhrTheme.MUTED)
-        if (bold) setTypeface(null, android.graphics.Typeface.BOLD)
-        setPadding(0, dp(4), 0, dp(5))
-    }
-
-    private fun button(value: String, action: () -> Unit) = Button(this).apply {
-        text = value
-        LhrTheme.styleButton(this@ProjectRuntimeActivity, this,
-            primary = value.startsWith("INICIAR") || value.contains("Importar", true))
+        LhrTheme.styleButton(this@ProjectRuntimeActivity, this, style)
         setOnClickListener { action() }
     }
 

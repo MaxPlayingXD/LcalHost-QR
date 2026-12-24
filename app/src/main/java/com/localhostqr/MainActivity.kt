@@ -130,74 +130,101 @@ class MainActivity : Activity() {
 
     private fun buildUi() {
         val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(22, 20, 22, 28)
-            setBackgroundColor(LhrTheme.BACKGROUND)
+            orientation = LinearLayout.VERTICAL; setBackgroundColor(LhrTheme.BACKGROUND)
         }
         val scroll = ScrollView(this)
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        content.addView(title("LocalHost QR", 28f))
-        content.addView(label("V2.01 · Panel de desarrollo local"))
-        content.addView(label("Tus webs, proyectos y servidores locales en un solo lugar."))
-        content.addView(button("Abrir Developer Center · LocalHost QR 2.0") {
-            startActivity(Intent(this, DeveloperCenterActivity::class.java))
-        })
-        content.addView(title("MIS PROYECTOS", 18f))
-        projectSpinner = Spinner(this); content.addView(projectSpinner)
-        content.addView(button("＋ Nuevo proyecto") { createProject() })
-        content.addView(button("Renombrar proyecto") { renameProject() })
-        content.addView(button("Eliminar proyecto") { deleteProject() })
-        content.addView(divider())
-        content.addView(title("Archivos de la web", 19f))
-        folderText = label("Ninguna carpeta seleccionada"); content.addView(folderText)
-        content.addView(button("Seleccionar carpeta de este proyecto") { chooseFolder() })
-        content.addView(button("ADMINISTRAR Y EJECUTAR PROYECTO · V2") { openRuntimeManager() })
-        content.addView(title("Servidor HTTP", 19f))
-        content.addView(label("Puerto (1024–65535)"))
-        portInput = edit("8080", "8080", true); content.addView(portInput)
-        content.addView(label("Dirección local mDNS"))
-        hostnameEnabled = CheckBox(this).apply { text = "Activar dirección .local"; setTextColor(LhrTheme.TEXT); buttonTintList = android.content.res.ColorStateList.valueOf(LhrTheme.ACCENT) }; content.addView(hostnameEnabled)
-        hostnameInput = edit("localhostqr", "Nombre, por ejemplo: miweb"); content.addView(hostnameInput)
-        content.addView(label("Si mDNS no funciona en un dispositivo, usa la IP y el mismo puerto."))
-        content.addView(title("WebSocket en tiempo real", 19f))
-        websocketEnabled = CheckBox(this).apply { text = "Activar WebSocket para este proyecto"; setTextColor(LhrTheme.TEXT); buttonTintList = android.content.res.ColorStateList.valueOf(LhrTheme.ACCENT) }; content.addView(websocketEnabled)
-        content.addView(label("Ruta del endpoint WebSocket"))
-        websocketPathInput = edit("/ws", "/ws"); content.addView(websocketPathInput)
-        content.addView(label("WebSocket permite comunicación bidireccional en tiempo real: chats, paneles en vivo, juegos multijugador, notificaciones y sincronización. No necesita Supabase ni servicios externos."))
-        content.addView(label("Endpoint: ws://IP:PUERTO/ruta?token=SESSION_TOKEN. Requiere una sesión válida del proyecto; el servidor retransmite mensajes de texto a los clientes conectados y no guarda historial."))
-        content.addView(title("Base de datos local", 19f))
-        content.addView(label("Una base SQLite independiente por proyecto, con editor SQL, API HTTP, usuarios, sesiones, archivos, permisos y estadísticas."))
-        content.addView(button("ABRIR ADMINISTRADOR SQL Y API") { openDatabaseManager() })
-        content.addView(button("GUARDAR CONFIGURACIÓN") { saveCurrentSettings(); toast("Configuración guardada") })
-        content.addView(button("INICIAR / APLICAR PROYECTO") { startServer() })
-        content.addView(button("DETENER SERVIDOR") { stopServer() })
-        statusText = label("Servidor detenido"); content.addView(statusText)
-        content.addView(divider())
-        content.addView(title("Conexión y código QR", 19f))
-        content.addView(label("Direcciones IP detectadas"))
-        addressesText = label("Buscando direcciones…"); content.addView(addressesText)
-        content.addView(button("Actualizar direcciones") { detectAddresses() })
-        content.addView(label("Dirección de este proyecto"))
-        urlText = label("Selecciona una carpeta e inicia el servidor."); content.addView(urlText)
-        content.addView(button("Copiar dirección local") {
-            if (localUrl.isNotBlank()) {
-                val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("URL local", localUrl)); toast("Dirección copiada")
-            }
-        })
-        content.addView(button("Abrir web local en esta app") { openPreview() })
-        content.addView(label("QR para una dirección personalizada"))
-        customUrl = edit("", "https://ejemplo.com o http://192.168.1.20"); content.addView(customUrl)
-        content.addView(button("Generar QR de la dirección escrita") {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(LhrTheme.dp(this, 16), LhrTheme.dp(this, 14), LhrTheme.dp(this, 16), LhrTheme.dp(this, 28))
+        }
+
+        // ── Encabezado ────────────────────────────────────────
+        val header = LhrTheme.card(this)
+        header.addView(LhrTheme.heading(this, "LocalHost QR", 26f))
+        header.addView(LhrTheme.label(this, "V2.1 · Mini-VPS local organizado por proyectos: webs estáticas, Node.js y Python con QR de acceso."))
+        header.addView(button("Abrir Developer Center") { startActivity(Intent(this, DeveloperCenterActivity::class.java)) })
+        content.addView(header, cardMargins())
+
+        // ── Proyecto activo ───────────────────────────────────
+        val projectCard = LhrTheme.card(this, "PROYECTO ACTIVO")
+        projectSpinner = Spinner(this)
+        projectSpinner.background = LhrTheme.field(this)
+        projectSpinner.setPopupBackgroundDrawable(LhrTheme.panel(this, raised = true))
+        projectSpinner.setPadding(LhrTheme.dp(this, 8), LhrTheme.dp(this, 6), LhrTheme.dp(this, 8), LhrTheme.dp(this, 6))
+        projectCard.addView(projectSpinner)
+        projectCard.addView(LhrTheme.row(this,
+            smallButton("＋ Nuevo") { createProject() },
+            smallButton("Renombrar") { renameProject() },
+            smallButton("Eliminar") { deleteProject() }))
+        projectCard.addView(LhrTheme.sectionLabel(this, "ARCHIVOS DEL PROYECTO"))
+        folderText = LhrTheme.label(this, "Ninguna carpeta seleccionada")
+        projectCard.addView(folderText)
+        projectCard.addView(button("Seleccionar carpeta de este proyecto") { chooseFolder() })
+        projectCard.addView(button("IMPORTAR · EJECUTAR · CONSOLA", LhrTheme.ButtonStyle.PRIMARY) { openRuntimeManager() })
+        content.addView(projectCard, cardMargins())
+
+        // ── Servidor ────────────────────────────────────────
+        val serverCard = LhrTheme.card(this, "SERVIDOR")
+        serverCard.addView(LhrTheme.label(this, "Puerto (1024–65535)"))
+        portInput = edit("8080", "8080", true); serverCard.addView(portInput)
+        hostnameEnabled = LhrTheme.check(this, "Activar dirección .local (mDNS)")
+        serverCard.addView(hostnameEnabled)
+        hostnameInput = edit("localhostqr", "Nombre local, por ejemplo: miweb")
+        serverCard.addView(hostnameInput)
+        serverCard.addView(LhrTheme.label(this, "Si mDNS no funciona en un dispositivo, usa la IP y el mismo puerto."))
+        websocketEnabled = LhrTheme.check(this, "WebSocket en tiempo real")
+        serverCard.addView(websocketEnabled)
+        websocketPathInput = edit("/ws", "Ruta del endpoint, por ejemplo /ws")
+        serverCard.addView(websocketPathInput)
+        serverCard.addView(LhrTheme.label(this,
+            "WebSocket permite chats, paneles en vivo y juegos multijugador sin servicios externos. Endpoint: ws://IP:PUERTO/ruta?token=SESIÓN."))
+        serverCard.addView(button("BASE DE DATOS SQL Y API") { openDatabaseManager() })
+        serverCard.addView(button("GUARDAR CONFIGURACIÓN") { saveCurrentSettings(); toast("Configuración guardada") })
+        serverCard.addView(button("INICIAR SERVIDOR", LhrTheme.ButtonStyle.PRIMARY) { startServer() })
+        serverCard.addView(button("DETENER SERVIDOR", LhrTheme.ButtonStyle.DANGER) { stopServer() })
+        statusText = LhrTheme.label(this, "Servidor detenido")
+        statusText.setTextColor(LhrTheme.MUTED)
+        statusText.background = LhrTheme.pill(this, LhrTheme.MUTED)
+        statusText.setPadding(LhrTheme.dp(this, 12), LhrTheme.dp(this, 8), LhrTheme.dp(this, 12), LhrTheme.dp(this, 8))
+        serverCard.addView(statusText)
+        content.addView(serverCard, cardMargins())
+
+        // ── Conexión y QR ────────────────────────────────────
+        val connectionCard = LhrTheme.card(this, "CONEXIÓN Y CÓDIGO QR")
+        connectionCard.addView(LhrTheme.label(this, "Direcciones IP detectadas"))
+        addressesText = LhrTheme.label(this, "Buscando direcciones…")
+        connectionCard.addView(addressesText)
+        connectionCard.addView(button("Actualizar direcciones") { detectAddresses() })
+        connectionCard.addView(LhrTheme.sectionLabel(this, "DIRECCIÓN DE ESTE PROYECTO"))
+        urlText = LhrTheme.value(this, "Selecciona una carpeta e inicia el servidor.")
+        connectionCard.addView(urlText)
+        connectionCard.addView(LhrTheme.row(this,
+            smallButton("Copiar dirección") {
+                if (localUrl.isNotBlank()) {
+                    val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("URL local", localUrl)); toast("Dirección copiada")
+                } else toast("Inicia el servidor primero")
+            },
+            smallButton("Vista previa") { openPreview() }))
+        connectionCard.addView(LhrTheme.sectionLabel(this, "QR PERSONALIZADO"))
+        customUrl = edit("", "https://ejemplo.com o http://192.168.1.20")
+        connectionCard.addView(customUrl)
+        connectionCard.addView(button("Generar QR de la dirección escrita") {
             val value = customUrl.text.toString().trim()
             if (value.startsWith("http://") || value.startsWith("https://")) generateQr(value)
             else toast("Escribe una dirección http:// o https:// válida")
         })
-        content.addView(button("Generar QR de mi web local") {
+        connectionCard.addView(button("Generar QR de mi web local") {
             if (localUrl.isBlank()) toast("Primero inicia el servidor") else generateQr(localUrl)
         })
-        qrImage = ImageView(this).apply { adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER; setPadding(20, 20, 20, 20) }
-        content.addView(qrImage, LinearLayout.LayoutParams(-1, 560))
-        content.addView(label("Todos los dispositivos deben estar en la misma Wi-Fi o hotspot. Cada proyecto conserva su carpeta y configuración aunque cierres la app."))
+        qrImage = ImageView(this).apply {
+            adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(LhrTheme.dp(this@MainActivity, 10), LhrTheme.dp(this@MainActivity, 10), LhrTheme.dp(this@MainActivity, 10), LhrTheme.dp(this@MainActivity, 10))
+        }
+        connectionCard.addView(qrImage, LinearLayout.LayoutParams(-1, LhrTheme.dp(this, 480)))
+        connectionCard.addView(LhrTheme.label(this,
+            "Todos los dispositivos deben estar en la misma Wi-Fi o hotspot. Cada proyecto conserva su carpeta y configuración aunque cierres la app."))
+        content.addView(connectionCard, cardMargins())
 
         projectSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: AdapterView<*>?) {}
@@ -219,34 +246,53 @@ class MainActivity : Activity() {
         scroll.addView(content); root.addView(scroll); setContentView(root)
     }
 
-    private fun title(value: String, size: Float) = TextView(this).apply {
-        text = value; textSize = size; setTextColor(LhrTheme.TEXT)
-        setTypeface(null, android.graphics.Typeface.BOLD); setPadding(0, 18, 0, 7)
+    private fun cardMargins(): LinearLayout.LayoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+        setMargins(0, LhrTheme.dp(this@MainActivity, 10), 0, 0)
     }
-    private fun label(value: String) = TextView(this).apply {
-        text = value; textSize = 14f; setTextColor(LhrTheme.MUTED); setPadding(0, 8, 0, 7)
-    }
-    private fun divider() = TextView(this).apply {
-        text = "────────────────────────────────"; setTextColor(LhrTheme.BORDER); setPadding(0, 12, 0, 4)
+
+    private fun smallButton(value: String, action: () -> Unit) = Button(this).apply {
+        text = value; textSize = 12.5f
+        LhrTheme.styleButton(this@MainActivity, this, LhrTheme.ButtonStyle.SECONDARY)
+        setPadding(LhrTheme.dp(this@MainActivity, 8), LhrTheme.dp(this@MainActivity, 9), LhrTheme.dp(this@MainActivity, 8), LhrTheme.dp(this@MainActivity, 9))
+        minHeight = LhrTheme.dp(this@MainActivity, 40)
+        setOnClickListener { action() }
     }
     private fun edit(value: String, hintValue: String, numeric: Boolean = false) = EditText(this).apply {
         setText(value); hint = hintValue; isSingleLine = true
         inputType = if (numeric) 2 else android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
         LhrTheme.styleEdit(this@MainActivity, this)
     }
-    private fun button(value: String, action: () -> Unit) = Button(this).apply {
+    private fun button(value: String, style: LhrTheme.ButtonStyle = LhrTheme.ButtonStyle.SECONDARY, action: () -> Unit) = Button(this).apply {
         text = value
-        LhrTheme.styleButton(this@MainActivity, this,
-            primary = value.startsWith("INICIAR") || value.startsWith("GUARDAR") ||
-                value.startsWith("ABRIR Developer Center"))
+        LhrTheme.styleButton(this@MainActivity, this, style)
         setOnClickListener { action() }
     }
 
     private fun refreshProjectList() {
         loadingProject = true
-        projectSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, projects.map { it.name })
+        val adapter = object : android.widget.ArrayAdapter<String>(
+            this, android.R.layout.simple_spinner_item, projects.map { it.name }
+        ) {
+            override fun getView(position: Int, convertView: android.view.View?, parent: android.view.ViewGroup): android.view.View =
+              styledSpinnerItem(position, convertView, parent, selected = true)
+            override fun getDropDownView(position: Int, convertView: android.view.View?, parent: android.view.ViewGroup): android.view.View =
+              styledSpinnerItem(position, convertView, parent, selected = false)
+        }
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        projectSpinner.adapter = adapter
         projectSpinner.setSelection(projects.indexOfFirst { it.id == selectedId }.coerceAtLeast(0), false)
         loadingProject = false; showProject()
+    }
+
+    private fun styledSpinnerItem(position: Int, convertView: android.view.View?, parent: android.view.ViewGroup, selected: Boolean): android.view.View {
+        val view = convertView as? TextView ?: TextView(this).apply {
+            setPadding(LhrTheme.dp(this@MainActivity, 12), LhrTheme.dp(this@MainActivity, 10), LhrTheme.dp(this@MainActivity, 12), LhrTheme.dp(this@MainActivity, 10))
+        }
+        view.text = projects.getOrNull(position)?.name.orEmpty()
+        view.setTextColor(LhrTheme.TEXT)
+        view.textSize = 14.5f
+        view.background = if (selected) null else LhrTheme.field(this)
+        return view
     }
     private fun showProject() {
         val p = current ?: return
@@ -265,7 +311,7 @@ class MainActivity : Activity() {
     }
     private fun createProject() {
         val input = EditText(this).apply { hint = "Nombre del proyecto"; setText("Nuevo proyecto") }
-        AlertDialog.Builder(this).setTitle("Crear proyecto").setView(input)
+        LhrTheme.dialog(this).setTitle("Crear proyecto").setView(input)
             .setPositiveButton("Crear") { _, _ ->
                 val name = input.text.toString().trim().ifBlank { "Proyecto " + (projects.size + 1) }
                 val p = Project(name = name, port = nextAvailablePort())
@@ -275,7 +321,7 @@ class MainActivity : Activity() {
     private fun renameProject() {
         val p = current ?: return
         val input = EditText(this).apply { setText(p.name); selectAll() }
-        AlertDialog.Builder(this).setTitle("Renombrar proyecto").setView(input)
+        LhrTheme.dialog(this).setTitle("Renombrar proyecto").setView(input)
             .setPositiveButton("Guardar") { _, _ ->
                 p.name = input.text.toString().trim().ifBlank { p.name }; persistProjects(); refreshProjectList()
             }.setNegativeButton("Cancelar", null).show()
@@ -283,7 +329,7 @@ class MainActivity : Activity() {
     private fun deleteProject() {
         if (projects.size <= 1) { toast("Debes conservar al menos un proyecto"); return }
         val p = current ?: return
-        AlertDialog.Builder(this).setTitle("Eliminar " + p.name + "?")
+        LhrTheme.dialog(this).setTitle("Eliminar " + p.name + "?")
             .setMessage("Se eliminará su configuración. Los archivos de la carpeta no se borrarán.")
             .setNegativeButton("Cancelar", null).setPositiveButton("Eliminar") { _, _ ->
                 projects.remove(p); selectedId = projects.first().id; persistProjects(); refreshProjectList(); toast("Proyecto eliminado")
@@ -409,7 +455,8 @@ class MainActivity : Activity() {
             settings.javaScriptEnabled = true; settings.domStorageEnabled = true
             webViewClient = WebViewClient(); loadUrl("http://127.0.0.1:$port/")
         }
-        setContentView(web)
+        LhrTheme.dialog(this).setTitle("Vista previa · " + (current?.name ?: "proyecto"))
+            .setView(web).setPositiveButton("Cerrar", null).show()
     }
     private fun toast(value: String) = Toast.makeText(this, value, Toast.LENGTH_SHORT).show()
 }
