@@ -16,6 +16,18 @@
             android:name=".ProjectRuntimeActivity"
             android:exported="false" />
         <activity
+            android:name=".ConsolesActivity"
+            android:exported="false" />
+        <activity
+            android:name=".FileExplorerActivity"
+            android:exported="false" />
+        <activity
+            android:name=".StorageActivity"
+            android:exported="false" />
+        <activity
+            android:name=".CodeEditorActivity"
+            android:exported="false" />
+        <activity
             android:name=".DeveloperCenterActivity"
             android:exported="false" />
         <activity

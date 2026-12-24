@@ -1,15 +1,16 @@
 package com.localhostqr
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
-import android.text.InputType
+import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
-import android.widget.LinearLayout
 import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -17,6 +18,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 
+/**
+ * SQL Studio estilo Supabase: editor oscuro con resaltado, plantillas listas
+ * para pegar, resultados en tabla y el panel completo del proyecto (tokens,
+ * usuarios, archivos) organizado en tarjetas.
+ */
 class DatabaseActivity : Activity() {
     companion object {
         const val EXTRA_PROJECT_ID = "database_project_id"
@@ -31,15 +37,13 @@ class DatabaseActivity : Activity() {
     private lateinit var projectId: String
     private lateinit var projectName: String
     private lateinit var apiBase: String
-    private lateinit var statsText: TextView
-    private lateinit var tablesText: TextView
-    private lateinit var tokensText: TextView
-    private lateinit var storageText: TextView
-    private lateinit var sqlEditor: EditText
-    private lateinit var sqlResults: TextView
-    private var adminToken = ""
-    private lateinit var tabStrip: LinearLayout
+    private lateinit var sqlEditor: CodeEditorView
+    private lateinit var statusText: TextView
     private lateinit var resultsContainer: LinearLayout
+    private lateinit var tabStrip: LinearLayout
+    private lateinit var tablesText: TextView
+    private lateinit var storageText: TextView
+    private var adminToken = ""
     private val queryTabs = mutableListOf<Pair<String, String>>()
     private var activeTab = 0
 
@@ -59,144 +63,145 @@ class DatabaseActivity : Activity() {
         queryTabs.add("Consulta 1" to "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_lh_%' ORDER BY name;")
         activeTab = 0
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(LhrTheme.BACKGROUND)
-        }
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(18, 16, 18, 12)
-            background = LhrTheme.panel(this@DatabaseActivity, raised = true)
-        }
-        header.addView(title("LocalHost SQL Studio", 25f).apply {
-            setTextColor(LhrTheme.TEXT)
-        })
-        header.addView(label(projectName + " · SQLite local").apply {
-            setTextColor(LhrTheme.MUTED)
-        })
-        header.addView(button("← Volver al servidor") { finish() })
-        root.addView(header)
-
-        val dashboard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(16, 8, 16, 8)
-            setBackgroundColor(LhrTheme.SURFACE)
-        }
-        statsText = label("Calculando estadísticas…").apply {
-            setTextColor(LhrTheme.TEXT)
-        }
-        dashboard.addView(statsText)
-        dashboard.addView(button("Actualizar estadísticas") { refreshDashboard() })
-        root.addView(dashboard)
-
-        val workspaceScroll = ScrollView(this)
+        val scroll = ScrollView(this)
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(16, 12, 16, 24)
-            setBackgroundColor(LhrTheme.BACKGROUND)
+            setPadding(
+                LhrTheme.dp(this@DatabaseActivity, 16), LhrTheme.dp(this@DatabaseActivity, 12),
+                LhrTheme.dp(this@DatabaseActivity, 16), LhrTheme.dp(this@DatabaseActivity, 28)
+            )
         }
 
-        content.addView(title("CONSULTAS SQL", 15f))
-        content.addView(label("Pega un script SQL completo: LocalHost QR separa las instrucciones y las ejecuta juntas en una transacción. También puedes ejecutar una sola consulta."))
-        val tabScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        // ─── SQL EDITOR ────────────────────────────────────
+        val editorCard = LhrTheme.card(this, "SQL EDITOR · PEGA Y EJECUTA")
+        editorCard.addView(LhrTheme.label(this,
+            "Pega un script SQL completo o escribe una consulta. LocalHost QR separa las instrucciones y las ejecuta en una transacción, como el SQL editor de Supabase."))
+        sqlEditor = CodeEditorView(this)
+        sqlEditor.setLanguage(CodeEditorView.Language.SQL)
+        sqlEditor.setSource(queryTabs[0].second)
+        editorCard.addView(sqlEditor, LinearLayout.LayoutParams(-1, LhrTheme.dp(this, 280)))
+
+        editorCard.addView(LhrTheme.sectionLabel(this, "PLANTILLAS"))
+        val pills = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val pillRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for (template in templates()) pillRow.addView(templatePill(template))
+        pills.addView(pillRow)
+        editorCard.addView(pills)
+
+        editorCard.addView(LhrTheme.row(this,
+            editorButton("EJECUTAR", LhrTheme.ButtonStyle.PRIMARY) { executeSql() },
+            editorButton("Limpiar") { sqlEditor.setSource(""); statusText.text = "Editor listo." },
+            editorButton("+ Pestaña") { addQueryTab() }))
+        editorCard.addView(editorButton("Guardar en esta pestaña") { saveActiveQuery(); toast("Consulta guardada en la pestaña") })
+
+        editorCard.addView(LhrTheme.sectionLabel(this, "PESTASÑAS DE CONSULTAS"))
         tabStrip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val tabScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         tabScroll.addView(tabStrip)
-        content.addView(tabScroll)
-        content.addView(button("+ Nueva consulta") { addQueryTab() })
+        editorCard.addView(tabScroll)
+        content.addView(editorCard, cardMargins())
 
-        sqlEditor = EditText(this).apply {
-            setText(queryTabs[0].second)
-            hint = "SELECT * FROM clientes;"
-            minLines = 8
-            maxLines = 18
-            gravity = android.view.Gravity.TOP or android.view.Gravity.START
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            setTextColor(LhrTheme.TEXT)
-            setHintTextColor(LhrTheme.MUTED)
-            typeface = android.graphics.Typeface.MONOSPACE
-            textSize = 13f
-            setPadding(14, 14, 14, 14)
-            background = LhrTheme.field(this@DatabaseActivity)
-        }
-        content.addView(sqlEditor, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // ─── RESULTADOS ────────────────────────────────────
+        val resultsCard = LhrTheme.card(this, "RESULTADOS")
+        statusText = LhrTheme.label(this, "Ejecuta una consulta para ver resultados.")
+        resultsCard.addView(statusText)
+        resultsContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        resultsCard.addView(resultsContainer)
+        content.addView(resultsCard, cardMargins())
 
-        val actions = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-        }
-        actions.addView(button("▶ Ejecutar script") { executeSql() }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        actions.addView(button("Limpiar") { sqlEditor.setText("") }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        content.addView(actions)
-        content.addView(button("Crear tabla guiada") { prepareCreateTable() })
-        content.addView(button("Guardar consulta actual") {
-            saveActiveQuery()
-            toast("Consulta guardada en esta pestaña")
-        })
+        // ─── EXPLORADOR ────────────────────────────────────
+        val explorerCard = LhrTheme.card(this, "EXPLORADOR DE TABLAS")
+        tablesText = LhrTheme.label(this, "Cargando tablas…")
+        explorerCard.addView(tablesText)
+        explorerCard.addView(LhrTheme.row(this,
+            editorButton("Ver registros") { chooseTableToExplore() },
+            editorButton("Esquema e índices") { chooseTableSchema() }))
+        explorerCard.addView(editorButton("Actualizar tablas") { refreshTables() })
+        content.addView(explorerCard, cardMargins())
 
-        content.addView(divider())
-        content.addView(title("RESULTADOS", 18f))
-        sqlResults = label("Ejecuta una consulta para ver sus resultados.")
-        sqlResults.setTextIsSelectable(true)
-        content.addView(sqlResults)
-        resultsContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, 6, 0, 6)
-        }
-        content.addView(resultsContainer)
+        // ─── API HTTP Y SEGURIDAD ──────────────────────────
+        val apiCard = LhrTheme.card(this, "API HTTP Y SEGURIDAD")
+        apiCard.addView(LhrTheme.label(this,
+            if (apiBase.isBlank()) "Inicia el servidor para obtener la dirección de la API." else "API: " + apiBase + "/__api/v1"))
+        apiCard.addView(LhrTheme.row(this,
+            editorButton("Copiar URL de API") {
+                if (apiBase.isBlank()) toast("Inicia el servidor y vuelve a abrir este panel.")
+                else copy(apiBase + "/__api/v1", "URL de la API copiada")
+            },
+            editorButton("Copiar token admin") { copy(adminToken, "Token administrador copiado") }))
+        apiCard.addView(editorButton("Crear token con permisos limitados") { createScopedToken() })
+        apiCard.addView(editorButton("Ver y revocar tokens") { showTokens() })
+        content.addView(apiCard, cardMargins())
 
-        content.addView(divider())
-        content.addView(title("EXPLORADOR DE BASE DE DATOS", 18f))
-        content.addView(label("Explora tablas, estructura, columnas, índices y registros sin tener que escribir cada consulta."))
-        tablesText = label("Cargando tablas…")
-        content.addView(tablesText)
-        content.addView(button("Actualizar explorador") { refreshTables() })
-        content.addView(button("Explorar tablas y estructura") { chooseTableToExplore() })
-        content.addView(button("Ver esquema e índices") { chooseTableSchema() })
+        // ─── USUARIOS ──────────────────────────────────────
+        val usersCard = LhrTheme.card(this, "USUARIOS Y SESIONES")
+        usersCard.addView(LhrTheme.label(this,
+            "Las webs pueden registrar usuarios e iniciar sesión mediante la API. Las contraseñas se guardan con PBKDF2 y las sesiones expiran en 7 días."))
+        usersCard.addView(editorButton("Ver usuarios registrados") { showUsers() })
+        content.addView(usersCard, cardMargins())
 
-        content.addView(divider())
-        content.addView(title("API HTTP Y SEGURIDAD", 18f))
-        content.addView(label(if (apiBase.isBlank()) "Inicia el servidor para obtener la dirección de la API." else "API: " + apiBase + "/__api/v1"))
-        content.addView(button("Copiar URL de la API") {
-            if (apiBase.isBlank()) toast("Inicia el servidor y vuelve a abrir este panel.")
-            else copy(apiBase + "/__api/v1", "URL de la API copiada")
-        })
-        content.addView(button("Copiar token administrador") { copy(adminToken, "Token administrador copiado") })
-        content.addView(button("Crear token con permisos limitados") { createScopedToken() })
-        content.addView(button("Ver y revocar tokens") { showTokens() })
+        // ─── ALMACENAMIENTO ────────────────────────────────
+        val storageCard = LhrTheme.card(this, "ALMACENAMIENTO DEL PROYECTO")
+        storageText = LhrTheme.label(this, "Cargando archivos…")
+        storageCard.addView(storageText)
+        storageCard.addView(LhrTheme.row(this,
+            editorButton("Subir archivo") { chooseStorageFile() },
+            editorButton("Administrar archivos") { showStorageFiles() }))
+        storageCard.addView(LhrTheme.label(this, "Archivos privados por proyecto · máximo 5 MB por archivo."))
+        content.addView(storageCard, cardMargins())
 
-        content.addView(divider())
-        content.addView(title("USUARIOS Y SESIONES", 18f))
-        content.addView(label("Las webs pueden registrar usuarios e iniciar sesión mediante la API. Las contraseñas se almacenan con PBKDF2 y las sesiones expiran después de 7 días."))
-        content.addView(button("Ver usuarios registrados") { showUsers() })
+        content.addView(LhrTheme.label(this,
+            "Cada proyecto mantiene su propia base SQLite y sus propios tokens. El servidor debe permanecer activo para que otros dispositivos accedan a la API. HTTP local no cifra el tráfico: usa redes de confianza."))
 
-        content.addView(divider())
-        content.addView(title("ALMACENAMIENTO", 18f))
-        storageText = label("Cargando archivos…")
-        content.addView(storageText)
-        content.addView(button("Subir archivo a este proyecto") { chooseStorageFile() })
-        content.addView(button("Ver y administrar archivos") { showStorageFiles() })
-        content.addView(label("Archivos privados por proyecto · máximo 5 MB por archivo."))
-
-        content.addView(divider())
-        content.addView(label("Cada proyecto mantiene su propia base SQLite y sus propios tokens. El servidor debe permanecer activo para que otros dispositivos accedan a la API. HTTP local no cifra el tráfico: utiliza redes de confianza."))
-
-        workspaceScroll.addView(content)
-        root.addView(workspaceScroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        setContentView(root)
+        scroll.addView(content)
+        LhrDrawer.install(this, "Base de datos", LhrDrawer.Section.DATABASE, scroll)
         renderQueryTabs()
     }
+
+    private fun templates(): List<String> = listOf(
+        "SELECT * FROM tabla LIMIT 20;",
+        "INSERT INTO tabla (nombre, valor) VALUES ('ejemplo', 1);",
+        "CREATE TABLE tabla (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  nombre TEXT NOT NULL,\n  creado_en TEXT DEFAULT CURRENT_TIMESTAMP\n);",
+        "UPDATE tabla SET nombre = 'nuevo' WHERE id = 1;",
+        "DELETE FROM tabla WHERE id = 1;",
+        "PRAGMA table_info(tabla);"
+    )
+
+    private fun templatePill(template: String): Button = Button(this).apply {
+        text = template.substringBefore('\n').take(26)
+        textSize = 11.5f
+        LhrTheme.styleButton(this@DatabaseActivity, this, LhrTheme.ButtonStyle.SECONDARY)
+        setPadding(LhrTheme.dp(this@DatabaseActivity, 12), LhrTheme.dp(this@DatabaseActivity, 7), LhrTheme.dp(this@DatabaseActivity, 12), LhrTheme.dp(this@DatabaseActivity, 7))
+        minHeight = LhrTheme.dp(this@DatabaseActivity, 36)
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            marginEnd = LhrTheme.dp(this@DatabaseActivity, 8)
+        }
+        setOnClickListener { sqlEditor.insertAtCursor(template); toast("Plantilla pegada en el cursor") }
+    }
+
+    private fun cardMargins(): LinearLayout.LayoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+        setMargins(0, LhrTheme.dp(this@DatabaseActivity, 10), 0, 0)
+    }
+
+    private fun editorButton(value: String, style: LhrTheme.ButtonStyle = LhrTheme.ButtonStyle.SECONDARY, action: () -> Unit) =
+        Button(this).apply {
+            text = value
+            LhrTheme.styleButton(this@DatabaseActivity, this, style)
+            setOnClickListener { action() }
+        }
 
     private fun addQueryTab() {
         saveActiveQuery()
         val next = queryTabs.size + 1
         queryTabs.add("Consulta " + next to "")
         activeTab = queryTabs.lastIndex
-        sqlEditor.setText("")
+        sqlEditor.setSource("")
         renderQueryTabs()
     }
 
     private fun saveActiveQuery() {
         if (queryTabs.isEmpty() || activeTab !in queryTabs.indices) return
-        queryTabs[activeTab] = queryTabs[activeTab].first to sqlEditor.text.toString()
+        queryTabs[activeTab] = queryTabs[activeTab].first to sqlEditor.source()
     }
 
     private fun renderQueryTabs() {
@@ -204,43 +209,50 @@ class DatabaseActivity : Activity() {
         tabStrip.removeAllViews()
         queryTabs.forEachIndexed { index, tab ->
             val labelText = if (index == activeTab) "● " + tab.first else tab.first
-            tabStrip.addView(button(labelText) {
-                saveActiveQuery()
-                activeTab = index
-                sqlEditor.setText(queryTabs[index].second)
-                renderQueryTabs()
-            })
+            val tabButton = Button(this).apply {
+                text = labelText
+                textSize = 11.5f
+                LhrTheme.styleButton(this@DatabaseActivity, this,
+                    if (index == activeTab) LhrTheme.ButtonStyle.PRIMARY else LhrTheme.ButtonStyle.SECONDARY)
+                setPadding(LhrTheme.dp(this@DatabaseActivity, 12), LhrTheme.dp(this@DatabaseActivity, 7), LhrTheme.dp(this@DatabaseActivity, 12), LhrTheme.dp(this@DatabaseActivity, 7))
+                minHeight = LhrTheme.dp(this@DatabaseActivity, 36)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    marginEnd = LhrTheme.dp(this@DatabaseActivity, 8)
+                }
+                setOnClickListener {
+                    saveActiveQuery()
+                    activeTab = index
+                    sqlEditor.setSource(queryTabs[index].second)
+                    renderQueryTabs()
+                }
+            }
+            tabStrip.addView(tabButton)
         }
     }
 
-    private fun chooseTableSchema() {
-        val tables = database.listTables()
-        if (tables.length() == 0) {
-            toast("Todavía no hay tablas de usuario.")
-            return
-        }
-        val names = Array(tables.length()) { tables.getString(it) }
-        LhrTheme.dialog(this).setTitle("Estructura de tabla")
-            .setItems(names) { _, which -> inspectTableSchema(names[which]) }
-            .setNegativeButton("Cerrar", null).show()
-    }
+    // ─── Ejecución y resultados ────────────────────────────────
 
-    private fun inspectTableSchema(table: String) {
+    private fun executeSql() {
+        val sql = sqlEditor.source()
+        if (sql.isBlank()) {
+            toast("Escribe o pega una consulta SQL"); return
+        }
         try {
-            val safe = table.replace("\"", "\"\"")
-            val columns = database.runSql("PRAGMA table_info(\"" + safe + "\")")
-            val indexes = database.runSql("PRAGMA index_list(\"" + safe + "\")")
-            val schema = JSONObject()
-                .put("table", table)
-                .put("columns", columns.optJSONArray("rows") ?: JSONArray())
-                .put("indexes", indexes.optJSONArray("rows") ?: JSONArray())
-            showJsonDialog("Esquema: " + table, schema)
+            val result = database.runSql(sql)
+            saveActiveQuery()
+            showResult(result)
+            refreshDashboard()
         } catch (error: Exception) {
-            showMessage("Esquema", error.message ?: "No se pudo leer la estructura.")
+            statusText.text = "La consulta falló. Revisa el mensaje de error abajo."
+            statusText.setTextColor(LhrTheme.DANGER)
+            renderError(error.message ?: "No se pudo ejecutar la consulta.")
+            toast("La consulta SQL falló")
         }
     }
 
-    private fun renderResultGrid(result: JSONObject) {
+    private fun showResult(result: JSONObject) {
+        statusText.setTextColor(LhrTheme.TEXT)
+        statusText.text = formatSqlResult(result)
         resultsContainer.removeAllViews()
         if (!result.optBoolean("isQuery")) return
         val columns = result.optJSONArray("columns") ?: JSONArray()
@@ -255,11 +267,14 @@ class DatabaseActivity : Activity() {
             return TextView(this).apply {
                 text = value
                 textSize = 12f
-                typeface = if (header) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.MONOSPACE
-                // Cabecera oscura con texto claro: nunca texto negro sobre verde.
-                setTextColor(LhrTheme.TEXT)
-                setBackgroundColor(if (header) LhrTheme.SURFACE_RAISED else LhrTheme.SURFACE)
+                typeface = if (header) Typeface.DEFAULT_BOLD else Typeface.MONOSPACE
+                setTextColor(if (header) LhrTheme.ACCENT else LhrTheme.TEXT)
+                background = GradientDrawable().apply {
+                    setColor(if (header) LhrTheme.SURFACE_RAISED else LhrTheme.SURFACE)
+                    setStroke(LhrTheme.dp(this@DatabaseActivity, 1), LhrTheme.BORDER)
+                }
                 setPadding(12, 10, 12, 10)
+                gravity = Gravity.CENTER_VERTICAL
                 setOnClickListener { onClick?.invoke() }
             }
         }
@@ -287,101 +302,94 @@ class DatabaseActivity : Activity() {
             addView(table)
         }
         resultsContainer.addView(horizontal)
-        resultsContainer.addView(label(rows.length().toString() + " filas · toca una celda para ver o copiar su valor."))
+        resultsContainer.addView(LhrTheme.label(this,
+            rows.length().toString() + " filas · toca una celda para ver o copiar su valor."))
     }
 
-    private fun refreshDashboard() {
-        try {
-            val stats = database.stats()
-            val runtime = getSharedPreferences("localhostqr_runtime", MODE_PRIVATE)
-            val activeConnections = if (runtime.getString("project_id", "") == projectId)
-                runtime.getInt("ws_connections", 0) else 0
-            statsText.text =
-                "Conexiones WebSocket activas: " + activeConnections +
-                "\nTablas: " + stats.optLong("tables") +
-                "\nUsuarios: " + stats.optLong("users") +
-                "\nConsultas SQL: " + stats.optLong("queries") +
-                "\nPeticiones API: " + stats.optLong("apiRequests") +
-                "\nArchivos: " + stats.optLong("storageFiles") +
-                "\nAlmacenamiento: " + formatBytes(stats.optLong("storageBytes")) +
-                "\nBase de datos: " + formatBytes(stats.optLong("databaseBytes")) +
-                "\nTokens: " + stats.optLong("apiTokens")
-            refreshTables()
-            refreshStorage()
-        } catch (error: Exception) {
-            statsText.text = "No se pudieron leer las estadísticas: " + error.message
+    private fun renderError(message: String) {
+        resultsContainer.removeAllViews()
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(LhrTheme.SURFACE)
+                cornerRadius = LhrTheme.dp(this@DatabaseActivity, 12).toFloat()
+                setStroke(LhrTheme.dp(this@DatabaseActivity, 1), LhrTheme.DANGER)
+            }
+            setPadding(LhrTheme.dp(this@DatabaseActivity, 14), LhrTheme.dp(this@DatabaseActivity, 12), LhrTheme.dp(this@DatabaseActivity, 14), LhrTheme.dp(this@DatabaseActivity, 12))
         }
-    }
-
-    private fun executeSql() {
-        val sql = sqlEditor.text.toString()
-        try {
-            val result = database.runSql(sql)
-            saveActiveQuery()
-            sqlResults.text = formatSqlResult(result)
-            renderResultGrid(result)
-            refreshDashboard()
-        } catch (error: Exception) {
-            sqlResults.text = "ERROR SQL\n" + (error.message ?: "No se pudo ejecutar la consulta.")
-            toast("La consulta SQL falló.")
-        }
+        box.addView(TextView(this).apply {
+            text = "ERROR SQL"
+            textSize = 12.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(LhrTheme.DANGER)
+        })
+        box.addView(TextView(this).apply {
+            text = message
+            textSize = 12.5f
+            typeface = Typeface.MONOSPACE
+            setTextColor(LhrTheme.TEXT)
+            setPadding(0, LhrTheme.dp(this@DatabaseActivity, 6), 0, 0)
+        })
+        resultsContainer.addView(box)
     }
 
     private fun formatSqlResult(result: JSONObject): String {
         if (!result.optBoolean("isQuery")) {
-            return "Script ejecutado correctamente.\nInstrucciones: " + result.optInt("statementsExecuted", 1) +
-                "\nFilas afectadas: " + result.optInt("affectedRows") + "\nTiempo: " + result.optLong("durationMs") + " ms"
+            return "Script ejecutado correctamente · instrucciones: " + result.optInt("statementsExecuted", 1) +
+                " · filas afectadas: " + result.optInt("affectedRows") + " · " + result.optLong("durationMs") + " ms"
         }
         val columns = result.optJSONArray("columns") ?: JSONArray()
         val rows = result.optJSONArray("rows") ?: JSONArray()
         if (columns.length() == 0) return "Script ejecutado: " + result.optInt("statementsExecuted", 1) + " instrucciones. No hay columnas para mostrar."
-        val header = (0 until columns.length()).joinToString("  |  ") {
-            columns.optString(it).take(28)
-        }
-        val separator = "─".repeat(header.length.coerceAtMost(160))
-        val output = StringBuilder()
-        output.append(header).append("\n").append(separator).append("\n")
-        for (rowIndex in 0 until rows.length()) {
-            val row = rows.optJSONArray(rowIndex) ?: JSONArray()
-            val cells = (0 until columns.length()).joinToString("  |  ") { columnIndex ->
-                val value = row.opt(columnIndex)
-                val text = if (value == null || value == JSONObject.NULL) "NULL" else value.toString()
-                text.replace("\n", " ").take(28)
-            }
-            output.append(cells).append("\n")
-        }
-        output.append("\n").append(rows.length()).append(" filas · ")
-            .append(result.optLong("durationMs")).append(" ms")
-        if (result.optBoolean("truncated")) output.append(" · resultado limitado a 1 000 filas")
-        return output.toString()
+        var text = rows.length().toString() + " filas · " + result.optLong("durationMs") + " ms"
+        if (result.optBoolean("truncated")) text += " · resultado limitado a 1 000 filas"
+        return text
     }
 
-    private fun prepareCreateTable() {
-        val nameInput = EditText(this).apply {
-            hint = "ej. productos"
-            inputType = InputType.TYPE_CLASS_TEXT
+    // ─── Dashboard, explorador y utilidades (conservados) ──────
+
+    private fun refreshDashboard() {
+        try {
+            database.stats()
+            refreshTables()
+            refreshStorage()
+        } catch (error: Exception) {
+            tablesText.text = "No se pudieron leer las estadísticas: " + error.message
         }
-        LhrTheme.dialog(this)
-            .setTitle("Crear tabla")
-            .setMessage("Nombre sencillo para la nueva tabla.")
-            .setView(nameInput)
-            .setNegativeButton("Cancelar", null)
-            .setPositiveButton("Continuar") { _, _ ->
-                val name = nameInput.text.toString().trim()
-                if (!name.matches(Regex("[A-Za-z_][A-Za-z0-9_]{0,62}")) || name.startsWith("_lh_")) {
-                    toast("Nombre de tabla no válido.")
-                } else {
-                    sqlEditor.setText("CREATE TABLE IF NOT EXISTS \"" + name + "\" (\\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\\n  nombre TEXT NOT NULL,\\n  creado_en TEXT DEFAULT CURRENT_TIMESTAMP\\n);")
-                    toast("Revisa el SQL y pulsa Ejecutar SQL.")
-                }
-            }.show()
+    }
+
+    private fun chooseTableSchema() {
+        val tables = database.listTables()
+        if (tables.length() == 0) {
+            toast("Todavía no hay tablas de usuario.")
+            return
+        }
+        val names = Array(tables.length()) { tables.getString(it) }
+        LhrTheme.dialog(this).setTitle("Estructura de tabla")
+            .setItems(names) { _, which -> inspectTableSchema(names[which]) }
+            .setNegativeButton("Cerrar", null).show()
+    }
+
+    private fun inspectTableSchema(table: String) {
+        try {
+            val safe = table.replace("\"".repeat(0) + "\"", "\"\"")
+            val columns = database.runSql("PRAGMA table_info(\"" + safe + "\")")
+            val indexes = database.runSql("PRAGMA index_list(\"" + safe + "\")")
+            val schema = JSONObject()
+                .put("table", table)
+                .put("columns", columns.optJSONArray("rows") ?: JSONArray())
+                .put("indexes", indexes.optJSONArray("rows") ?: JSONArray())
+            showJsonDialog("Esquema: " + table, schema)
+        } catch (error: Exception) {
+            showMessage("Esquema", error.message ?: "No se pudo leer la estructura.")
+        }
     }
 
     private fun refreshTables() {
         try {
             val tables = database.listTables()
-            tablesText.text = if (tables.length() == 0) "Sin tablas creadas todavía." else
-                (0 until tables.length()).joinToString("\n") { "• " + tables.getString(it) }
+            tablesText.text = if (tables.length() == 0) "Sin tablas creadas todavía. Pega un CREATE TABLE arriba."
+            else (0 until tables.length()).joinToString("\n") { "• " + tables.getString(it) }
         } catch (error: Exception) {
             tablesText.text = error.message ?: "No se pudieron cargar las tablas."
         }
@@ -516,12 +524,16 @@ class DatabaseActivity : Activity() {
     }
 
     private fun refreshStorage() {
-        val files = database.storedFiles()
-        storageText.text = if (files.length() == 0) "Todavía no hay archivos." else
-            (0 until files.length()).joinToString("\n") {
-                val file = files.getJSONObject(it)
-                file.optString("name") + " · " + formatBytes(file.optLong("size"))
-            }
+        try {
+            val files = database.storedFiles()
+            storageText.text = if (files.length() == 0) "Todavía no hay archivos." else
+                (0 until files.length()).joinToString("\n") {
+                    val file = files.getJSONObject(it)
+                    file.optString("name") + " · " + LhrTheme.formatBytes(file.optLong("size"))
+                }
+        } catch (error: Exception) {
+            storageText.text = error.message ?: "No se pudieron listar los archivos."
+        }
     }
 
     private fun showStorageFiles() {
@@ -550,11 +562,13 @@ class DatabaseActivity : Activity() {
         val text = TextView(this).apply {
             this.text = json.toString(2)
             textSize = 12f
+            typeface = Typeface.MONOSPACE
+            setTextColor(LhrTheme.TEXT)
             setTextIsSelectable(true)
             setPadding(18, 14, 18, 14)
         }
-        val scroll = ScrollView(this).apply { addView(text) }
-        LhrTheme.dialog(this).setTitle(title).setView(scroll)
+        val dialogScroll = ScrollView(this).apply { addView(text) }
+        LhrTheme.dialog(this).setTitle(title).setView(dialogScroll)
             .setPositiveButton("Cerrar", null).show()
     }
 
@@ -567,38 +581,6 @@ class DatabaseActivity : Activity() {
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("LocalHost QR", value))
         toast(confirmation)
-    }
-
-    private fun title(value: String, size: Float) = TextView(this).apply {
-        text = value; textSize = size
-        setTextColor(LhrTheme.TEXT)
-        setTypeface(null, android.graphics.Typeface.BOLD)
-        setPadding(0, 18, 0, 6)
-    }
-
-    private fun label(value: String) = TextView(this).apply {
-        text = value; textSize = 14f
-        setTextColor(LhrTheme.MUTED)
-        setPadding(0, 8, 0, 7)
-    }
-
-    private fun divider() = TextView(this).apply {
-        text = "────────────────────────────────"
-        setTextColor(LhrTheme.BORDER)
-        setPadding(0, 12, 0, 4)
-    }
-
-    private fun button(value: String, action: () -> Unit) = Button(this).apply {
-        text = value
-        LhrTheme.styleButton(this@DatabaseActivity, this,
-            primary = value.contains("Ejecutar", true) || value.contains("Crear", true))
-        setOnClickListener { action() }
-    }
-
-    private fun formatBytes(bytes: Long): String = when {
-        bytes < 1024 -> bytes.toString() + " B"
-        bytes < 1024 * 1024 -> "%.1f KB".format(bytes / 1024.0)
-        else -> "%.2f MB".format(bytes / (1024.0 * 1024.0))
     }
 
     private fun toast(message: String) =
