@@ -116,7 +116,7 @@ class DatabaseActivity : Activity() {
             typeface = android.graphics.Typeface.MONOSPACE
             textSize = 13f
             setPadding(14, 14, 14, 14)
-            setBackgroundColor(android.graphics.Color.rgb(15, 23, 42))
+            background = LhrTheme.field(this@DatabaseActivity)
         }
         content.addView(sqlEditor, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
 
@@ -220,7 +220,7 @@ class DatabaseActivity : Activity() {
             return
         }
         val names = Array(tables.length()) { tables.getString(it) }
-        AlertDialog.Builder(this).setTitle("Estructura de tabla")
+        LhrTheme.dialog(this).setTitle("Estructura de tabla")
             .setItems(names) { _, which -> inspectTableSchema(names[which]) }
             .setNegativeButton("Cerrar", null).show()
     }
@@ -256,8 +256,9 @@ class DatabaseActivity : Activity() {
                 text = value
                 textSize = 12f
                 typeface = if (header) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.MONOSPACE
-                setTextColor(if (header) LhrTheme.BACKGROUND else LhrTheme.TEXT)
-                setBackgroundColor(if (header) LhrTheme.ACCENT else LhrTheme.SURFACE)
+                // Cabecera oscura con texto claro: nunca texto negro sobre verde.
+                setTextColor(LhrTheme.TEXT)
+                setBackgroundColor(if (header) LhrTheme.SURFACE_RAISED else LhrTheme.SURFACE)
                 setPadding(12, 10, 12, 10)
                 setOnClickListener { onClick?.invoke() }
             }
@@ -272,7 +273,7 @@ class DatabaseActivity : Activity() {
                 val raw = values.opt(c)
                 val value = if (raw == null || raw == JSONObject.NULL) "NULL" else raw.toString()
                 rowView.addView(cell(value.take(120), false) {
-                    AlertDialog.Builder(this)
+                    LhrTheme.dialog(this)
                         .setTitle(columns.optString(c))
                         .setMessage(value)
                         .setPositiveButton("Copiar") { _, _ -> copy(value, "Valor copiado") }
@@ -360,7 +361,7 @@ class DatabaseActivity : Activity() {
             hint = "ej. productos"
             inputType = InputType.TYPE_CLASS_TEXT
         }
-        AlertDialog.Builder(this)
+        LhrTheme.dialog(this)
             .setTitle("Crear tabla")
             .setMessage("Nombre sencillo para la nueva tabla.")
             .setView(nameInput)
@@ -393,7 +394,7 @@ class DatabaseActivity : Activity() {
             return
         }
         val names = Array(tables.length()) { tables.getString(it) }
-        AlertDialog.Builder(this)
+        LhrTheme.dialog(this)
             .setTitle("Selecciona una tabla")
             .setItems(names) { _, which ->
                 try {
@@ -415,7 +416,7 @@ class DatabaseActivity : Activity() {
 
     private fun createScopedToken() {
         val options = arrayOf("Solo lectura", "Lectura y escritura")
-        AlertDialog.Builder(this)
+        LhrTheme.dialog(this)
             .setTitle("Permisos del nuevo token")
             .setItems(options) { _, selected ->
                 try {
@@ -425,7 +426,7 @@ class DatabaseActivity : Activity() {
                         selected == 1
                     )
                     val value = token.getString("token")
-                    AlertDialog.Builder(this)
+                    LhrTheme.dialog(this)
                         .setTitle("Token creado")
                         .setMessage("Guárdalo ahora. Por seguridad no volverá a mostrarse completo desde la lista.\n\n" + value)
                         .setPositiveButton("Copiar") { _, _ -> copy(value, "Token copiado") }
@@ -453,14 +454,14 @@ class DatabaseActivity : Activity() {
                 (if (admin) "· administrador" else ""))
             if (!admin) ids.add(item.optLong("id"))
         }
-        AlertDialog.Builder(this)
+        LhrTheme.dialog(this)
             .setTitle("Tokens del proyecto")
             .setItems(labels.toTypedArray()) { _, selected ->
                 val item = tokens.getJSONObject(selected)
                 if (item.optBoolean("isAdmin")) {
                     showMessage("Token administrador", "El token principal no se puede revocar desde aquí.")
                 } else {
-                    AlertDialog.Builder(this)
+                    LhrTheme.dialog(this)
                         .setTitle("Revocar token")
                         .setMessage("Las aplicaciones que usen este token perderán acceso.")
                         .setNegativeButton("Cancelar", null)
@@ -530,10 +531,10 @@ class DatabaseActivity : Activity() {
             return
         }
         val names = Array(files.length()) { files.getJSONObject(it).optString("name") }
-        AlertDialog.Builder(this)
+        LhrTheme.dialog(this)
             .setTitle("Archivos del proyecto")
             .setItems(names) { _, selected ->
-                AlertDialog.Builder(this)
+                LhrTheme.dialog(this)
                     .setTitle(names[selected])
                     .setMessage("¿Quieres eliminar este archivo del almacenamiento del proyecto?")
                     .setNegativeButton("Cancelar", null)
@@ -553,12 +554,12 @@ class DatabaseActivity : Activity() {
             setPadding(18, 14, 18, 14)
         }
         val scroll = ScrollView(this).apply { addView(text) }
-        AlertDialog.Builder(this).setTitle(title).setView(scroll)
+        LhrTheme.dialog(this).setTitle(title).setView(scroll)
             .setPositiveButton("Cerrar", null).show()
     }
 
     private fun showMessage(title: String, message: String) {
-        AlertDialog.Builder(this).setTitle(title).setMessage(message)
+        LhrTheme.dialog(this).setTitle(title).setMessage(message)
             .setPositiveButton("Aceptar", null).show()
     }
 

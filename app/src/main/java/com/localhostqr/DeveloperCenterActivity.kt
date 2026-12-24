@@ -55,7 +55,7 @@ class DeveloperCenterActivity : Activity() {
     private fun render() {
         content.removeAllViews()
         content.addView(text("LocalHost QR", 27f, true, foreground))
-        content.addView(text("V2.01 · Developer Center", 14f, true, LhrTheme.ACCENT))
+        content.addView(text("V2.1 · Developer Center", 14f, true, LhrTheme.ACCENT))
         content.addView(text("Tu entorno de desarrollo local, organizado en un solo panel.", 14f, false, muted))
         content.addView(actionButton("Actualizar información") { render() })
         content.addView(actionButton("Administrar proyectos · runtimes y consola") {
