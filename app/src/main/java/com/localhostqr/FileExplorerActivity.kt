@@ -81,7 +81,7 @@ class FileExplorerActivity : Activity() {
         navigateTo(filesDir)
     }
 
-    private fun actionButton(value: String, action: () -> Unit) = Button(this).apply {
+    private fun actionButton(value: String, action: () -> Unit) = android.widget.Button(this).apply {
         text = value
         textSize = 12.5f
         LhrTheme.styleButton(this@FileExplorerActivity, this, LhrTheme.ButtonStyle.SECONDARY)
@@ -240,7 +240,7 @@ class FileExplorerActivity : Activity() {
                 setTypeface(null, Typeface.BOLD)
             }
             name.text = entry.file.name
-            name.setTextColor(LhrTheme.TEXT)
+            name.setTextColor(if (entry.isDirectory) LhrTheme.TEXT else LhrTheme.TEXT)
 
             val meta = column.getChildAt(1) as? TextView ?: TextView(this@FileExplorerActivity).apply {
                 textSize = 11f
