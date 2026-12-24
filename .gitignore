@@ -1,0 +1,7 @@
+# Archivos locales de compilación (no versionar)
+local.properties
+.gradle/
+build/
+app/build/
+*.iml
+.idea/

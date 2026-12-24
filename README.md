@@ -2,6 +2,12 @@
 
 Android app to host a selected website folder over the local network, detect local IPv4 addresses, preview the site, and create QR codes for either the hosted site or a custom URL.
 
+## What's new in 2.1.0 (v2 stable line)
+- `npm install` no longer fails with exit code 1 on esbuild postinstall: resilient `--ignore-scripts` retry plus a dedicated Android repair that guarantees `@esbuild/android-arm64` and wires `ESBUILD_BINARY_PATH` into every esbuild copy. See [docs/V2_NPM_INSTALL.md](docs/V2_NPM_INSTALL.md).
+- `npm run <script>` now resolves simple scripts without a shell (`vite`, `next`, `node file.ts`…), so projects start even where Android blocks `execve` from app data; Vite/Next get the project port and `0.0.0.0` host injected so the QR matches the real server.
+- `NpmBinShebangPatcher` is now actually invoked after every dependency install.
+- Complete interface redesign: project-centric cards, light-on-dark text everywhere (no more black text on bright green), dark dialogs, styled project spinner and colored status pills.
+
 ## Features
 - Pick a website folder with Android's system folder picker.
 - Start and stop an embedded HTTP server.

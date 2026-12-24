@@ -17,7 +17,7 @@ This branch is isolated from the stable release.
 ## Runtime limits
 
 - Runtime bundles target **arm64-v8a only**; 32-bit ARM and x86 devices are not included in this build.
-- Vite/esbuild can use its Android ARM64 package, which may fall back to WebAssembly and run more slowly.
+- Vite/esbuild installs are repaired for Android (see docs/V2_NPM_INSTALL.md); on devices that enforce the W^X policy the native binary may still be unavailable at runtime and projects may need esbuild-wasm.
 - Next.js has no Android native Turbopack binding; the manager attempts a Babel/Webpack fallback. Projects that force SWC/Turbopack or require unsupported native addons may still fail.
 - FastAPI is detected but deliberately not auto-started because common FastAPI installs require pydantic-core native extensions. Flask, Django and pure-Python projects are the realistic embedded Python targets.
 - Python packages that require compiling native C/Rust extensions on-device are not supported unless a compatible Android ARM64 wheel exists.
