@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -36,6 +37,21 @@ object LhrTheme {
     val DANGER = Color.rgb(246, 116, 116)
     val ON_TINT = Color.rgb(12, 22, 17)
     val PRIMARY_BUTTON = Color.rgb(235, 241, 237)
+
+    // Editor de código
+    val EDITOR_BG = Color.rgb(12, 15, 13)
+    val GUTTER_TEXT = Color.rgb(98, 112, 104)
+    val SYNTAX_KEYWORD = Color.rgb(133, 166, 255)
+    val SYNTAX_STRING = Color.rgb(166, 227, 161)
+    val SYNTAX_COMMENT = Color.rgb(106, 120, 112)
+    val SYNTAX_NUMBER = Color.rgb(250, 179, 135)
+    val SYNTAX_TYPE = Color.rgb(137, 220, 235)
+    val SYNTAX_FUNC = Color.rgb(229, 217, 130)
+
+    // Menú lateral (hamburguesa)
+    val SCRIM = Color.argb(172, 0, 0, 0)
+    val DRAWER_BG = Color.rgb(24, 30, 26)
+    val DRAWER_ACTIVE = Color.rgb(36, 48, 41)
 
     enum class ButtonStyle { PRIMARY, SECONDARY, DANGER }
 
@@ -167,6 +183,100 @@ object LhrTheme {
     /** Diálogos oscuros independientes del tema claro del sistema. */
     fun dialog(context: Context): AlertDialog.Builder =
         AlertDialog.Builder(context, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+
+    /** Texto monoespaciado para consolas, editores y datos. */
+    fun mono(context: Context, value: String, size: Float = 12.5f, color: Int = TEXT): TextView =
+        TextView(context).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            typeface = Typeface.MONOSPACE
+            setPadding(0, dp(context, 2), 0, dp(context, 2))
+        }
+
+    /** Píldora con texto de estado legible (borde y texto del color dado). */
+    fun statusPill(context: Context, textValue: String, color: Int): TextView =
+        TextView(context).apply {
+            this.text = textValue
+            textSize = 12f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(color)
+            background = pill(context, color)
+            setPadding(dp(context, 12), dp(context, 6), dp(context, 12), dp(context, 6))
+        }
+
+    /** Tamaños legibles (B/KB/MB/GB). */
+    fun formatBytes(bytes: Long): String = when {
+        bytes < 1024 -> "$bytes B"
+        bytes < 1024 * 1024 -> String.format("%.1f KB", bytes / 1024.0)
+        bytes < 1024L * 1024L * 1024L -> String.format("%.2f MB", bytes / (1024.0 * 1024.0))
+        else -> String.format("%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0))
+    }
+
+    /** Icono hamburguesa dibujado (tres barras), sin fuentes ni emojis. */
+    fun hamburgerIcon(context: Context): android.graphics.drawable.Drawable =
+        object : android.graphics.drawable.Drawable() {
+            override fun draw(canvas: android.graphics.Canvas) {
+                val bounds = getBounds()
+                val paint = android.graphics.Paint().apply {
+                    color = TEXT
+                    style = android.graphics.Paint.Style.FILL
+                    isAntiAlias = true
+                }
+                val width = bounds.width() * 0.58f
+                val left = bounds.centerX() - width / 2
+                val thickness = (dp(context, 2).coerceAtLeast(2)).toFloat()
+                val gap = bounds.height() * 0.24f
+                val centerY = bounds.exactCenterY()
+                for (i in -1..1) {
+                    val top = centerY + i * gap - thickness / 2
+                    val bottom = centerY + i * gap + thickness / 2
+                    canvas.drawRect(left, top, left + width, bottom, paint)
+                }
+            }
+
+            override fun setAlpha(alpha: Int) {}
+            override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {}
+            @Suppress("DEPRECATION")
+            override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+            override fun getIntrinsicWidth(): Int = dp(context, 26)
+            override fun getIntrinsicHeight(): Int = dp(context, 26)
+        }
+
+    /** Barra superior con título y botón hamburguesa en la esquina superior derecha. */
+    fun topBar(context: Context, title: String, subtitle: String? = null, onMenu: () -> Unit): LinearLayout {
+        val bar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                setColor(SURFACE)
+                setStroke(dp(context, 1), BORDER)
+            }
+            setPadding(dp(context, 16), dp(context, 10), dp(context, 10), dp(context, 10))
+        }
+        val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        column.addView(TextView(context).apply {
+            text = title
+            textSize = 18f
+            setTextColor(TEXT)
+            setTypeface(null, Typeface.BOLD)
+        })
+        if (!subtitle.isNullOrBlank()) column.addView(TextView(context).apply {
+            text = subtitle
+            textSize = 11.5f
+            setTextColor(MUTED)
+        })
+        bar.addView(column, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val menu = android.widget.ImageButton(context).apply {
+            setImageDrawable(hamburgerIcon(context))
+            background = null
+            contentDescription = "Abrir menú"
+            setPadding(dp(context, 9), dp(context, 9), dp(context, 9), dp(context, 9))
+        }
+        menu.setOnClickListener { onMenu() }
+        bar.addView(menu, LinearLayout.LayoutParams(dp(context, 42), dp(context, 42)))
+        return bar
+    }
 
     /** Fila compacta de elementos en un LinearLayout horizontal. */
     fun row(context: Context, vararg views: android.view.View): LinearLayout {
