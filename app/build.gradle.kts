@@ -21,8 +21,8 @@ android {
         applicationId = "com.localhostqr"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "2.2.0"
+        versionCode = 12
+        versionName = "2.3.0"
         ndk {
             // The bundled Node/Python command-line runtimes are AArch64 only.
             abiFilters += listOf("arm64-v8a")
@@ -75,6 +75,10 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     implementation("org.jmdns:jmdns:3.6.3")
     implementation("org.jetbrains.kotlin:kotlin-stdlib:2.3.10")
+
+    // Pruebas unitarias JVM de la lógica pura (zip, git, plantillas, monitor)
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20231013")
 
     // Supplies the Android C++ shared runtime required by the matching Node CLI.
     runtimeOnly("io.github.fellow99:node-runtime:26.13.0")
@@ -171,6 +175,15 @@ val prepareEmbeddedRuntimes by tasks.registering {
 
         val nodeExtracted = extract(nodeArchive, "node")
         val pythonExtracted = extract(pythonArchive, "python")
+
+        // Consola JavaScript eruda servida por el servidor estático (asset fijado).
+        val erudaFile = downloadPinned(
+            "https://cdn.jsdelivr.net/npm/eruda@3.0.1/eruda.min.js",
+            "eruda-3.0.1.min.js",
+            "56a01acd05acdf5c96bf994fadee9645000baf902205886bbe44f3fc8c515b64"
+        )
+        val erudaTarget = File(embeddedAssets.get().asFile, "eruda").apply { mkdirs() }
+        erudaFile.copyTo(File(erudaTarget, "eruda.min.js"), overwrite = true)
 
         val jniDir = File(embeddedJniLibs.get().asFile, "arm64-v8a").apply { mkdirs() }
         listOf("libnode_cli.so", "libnpm.so", "libnpx.so", "libcorepack.so").forEach { name ->
