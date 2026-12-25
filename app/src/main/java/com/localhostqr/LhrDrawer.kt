@@ -22,14 +22,15 @@ import org.json.JSONArray
  */
 object LhrDrawer {
 
-    enum class Section(val title: String, val subtitle: String) {
-        PROJECTS("Proyectos", "Webs estáticas y mini-VPS"),
-        CONSOLES("Consolas", "Procesos y salida en vivo"),
-        DATABASE("Base de datos", "SQL Studio · pega y ejecuta"),
-        FILES("Archivos", "Explorador del dispositivo"),
-        EDITOR("Editor de código", "Abrir o crear un archivo"),
-        STORAGE("Espacio y consumo", "Almacenamiento y procesos"),
-        DEVELOPER("Developer Center", "Motores y diagnóstico")
+    enum class Section(val titleKey: String, val subKey: String) {
+        PROJECTS("drawer.projects", "drawer.projects.sub"),
+        CONSOLES("drawer.consoles", "drawer.consoles.sub"),
+        DATABASE("drawer.database", "drawer.database.sub"),
+        FILES("drawer.files", "drawer.files.sub"),
+        EDITOR("drawer.editor", "drawer.editor.sub"),
+        STORAGE("drawer.storage", "drawer.storage.sub"),
+        DEVELOPER("drawer.developer", "drawer.developer.sub"),
+        SETTINGS("drawer.settings", "drawer.settings.sub")
     }
 
     /**
@@ -90,13 +91,13 @@ object LhrDrawer {
             setPadding(LhrTheme.dp(activity, 18), LhrTheme.dp(activity, 16), LhrTheme.dp(activity, 18), LhrTheme.dp(activity, 10))
         }
         header.addView(TextView(activity).apply {
-            text = "LocalHost QR"
+            text = I18n.t("app.name")
             textSize = 19f
             setTextColor(LhrTheme.TEXT)
             setTypeface(null, Typeface.BOLD)
         })
         header.addView(TextView(activity).apply {
-            text = "v2.2.0 · mini-VPS en tu bolsillo"
+            text = "v2.3.0 · " + I18n.t("app.tagline")
             textSize = 11.5f
             setTextColor(LhrTheme.ACCENT)
             setTypeface(null, Typeface.BOLD)
@@ -115,7 +116,7 @@ object LhrDrawer {
         panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         panel.addView(TextView(activity).apply {
-            text = "Todo corre en tu teléfono. Nada sale a la nube."
+            text = I18n.t("app.privacy")
             textSize = 11f
             setTextColor(LhrTheme.MUTED)
             setPadding(LhrTheme.dp(activity, 18), LhrTheme.dp(activity, 12), LhrTheme.dp(activity, 18), LhrTheme.dp(activity, 14))
@@ -140,13 +141,13 @@ object LhrDrawer {
             setPadding(LhrTheme.dp(activity, 14), LhrTheme.dp(activity, 13), LhrTheme.dp(activity, 10), LhrTheme.dp(activity, 13))
         }
         column.addView(TextView(activity).apply {
-            text = section.title
+            text = I18n.t(section.titleKey)
             textSize = 15f
             setTextColor(if (isActive) LhrTheme.ACCENT else LhrTheme.TEXT)
             setTypeface(null, if (isActive) Typeface.BOLD else Typeface.NORMAL)
         })
         column.addView(TextView(activity).apply {
-            text = section.subtitle
+            text = I18n.t(section.subKey)
             textSize = 11f
             setTextColor(LhrTheme.MUTED)
         })
@@ -164,6 +165,7 @@ object LhrDrawer {
             Section.EDITOR -> CodeEditorActivity::class.java
             Section.STORAGE -> StorageActivity::class.java
             Section.DEVELOPER -> DeveloperCenterActivity::class.java
+            Section.SETTINGS -> SettingsActivity::class.java
         }
         if (activity::class.java == target) return
         val intent = Intent(activity, target)
